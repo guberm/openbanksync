@@ -13,7 +13,7 @@ Status: 0.2.0 complete (all roadmap items) as of 2026-12-24.
 - Webhooks: HMAC signed, event filters, delivery history; events sync.completed/sync.failed/feed.completed.
 - Scheduler: run_tick + background thread in app (OPENBANKSYNC_SCHEDULER=1) + CLI scheduler/tick.
 - Packaging: Dockerfile (non-root, healthcheck), docker-compose, GHCR publish workflow + release job on v* tags, CI workflow (pytest 3.11/3.12/3.13 + ruff on push to main).
-- Tests: full suite (~107 tests) covering API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler; coverage ~92% (pytest-cov).
+- Tests: 164 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints.
 - Sure sync verified earlier against Sure's real Provider::Simplefin client on flex-backup.
 
 ## Decisions

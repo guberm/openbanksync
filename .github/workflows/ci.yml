@@ -35,7 +35,7 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Run pytest
-        run: pytest -q --color=yes
+        run: pytest -q --color=yes --cov=openbanksync --cov-branch --cov-report=term-missing --cov-fail-under=100
 
   lint:
     name: ruff
