@@ -1,0 +1,11 @@
+services:
+  openbanksync:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      OPENBANKSYNC_DB: /data/openbanksync.db
+      OPENBANKSYNC_PUBLIC_URL: ${OPENBANKSYNC_PUBLIC_URL:-http://127.0.0.1:8787}
+    volumes:
+      - ./data:/data

@@ -1,0 +1,92 @@
+{
+  "connections": [
+    {
+      "conn_id": "demo_bank",
+      "name": "Demo Credit Union",
+      "org_id": "demo_cu",
+      "org_name": "Demo Credit Union",
+      "org_url": "https://demo.example",
+      "sfin_url": "https://demo.example"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "demo_chequing",
+      "conn_id": "demo_bank",
+      "name": "Chequing",
+      "currency": "CAD",
+      "balance": "1234.56",
+      "available-balance": "1234.56",
+      "balance-date": 1798012800,
+      "org": {
+        "id": "demo_cu",
+        "name": "Demo Credit Union",
+        "sfin-url": "https://demo.example",
+        "domain": "demo.example",
+        "url": "https://demo.example"
+      },
+      "transactions": [
+        {
+          "id": "demo_tx_1",
+          "posted": 1797768000,
+          "transacted_at": 1797768000,
+          "amount": "-12.34",
+          "description": "COFFEE SHOP",
+          "payee": "Coffee Shop",
+          "memo": "",
+          "pending": false
+        },
+        {
+          "id": "demo_tx_2",
+          "posted": 1797931800,
+          "transacted_at": 1797931800,
+          "amount": "2500.00",
+          "description": "PAYROLL DEPOSIT",
+          "payee": "Employer",
+          "memo": "December",
+          "pending": false
+        },
+        {
+          "id": "demo_tx_3",
+          "posted": 0,
+          "transacted_at": 1798012800,
+          "amount": "-45.00",
+          "description": "GROCERY STORE",
+          "payee": "Grocery Store",
+          "memo": "",
+          "pending": true
+        }
+      ]
+    },
+    {
+      "id": "demo_visa",
+      "conn_id": "demo_bank",
+      "name": "VISA Classic",
+      "currency": "CAD",
+      "balance": "-234.50",
+      "available-balance": "4765.50",
+      "balance-date": 1798012800,
+      "org": {
+        "id": "demo_cu",
+        "name": "Demo Credit Union",
+        "sfin-url": "https://demo.example",
+        "domain": "demo.example",
+        "url": "https://demo.example"
+      },
+      "transactions": [
+        {
+          "id": "demo_tx_4",
+          "posted": 1797931800,
+          "transacted_at": 1797931800,
+          "amount": "-234.50",
+          "description": "ONLINE PURCHASE",
+          "payee": "Online Store",
+          "memo": "",
+          "pending": false
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "errlist": []
+}
