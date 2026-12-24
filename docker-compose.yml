@@ -1,11 +1,27 @@
 services:
   openbanksync:
     build: .
+    image: ghcr.io/guberm/openbanksync:latest
     restart: unless-stopped
     ports:
       - "8787:8787"
     environment:
       OPENBANKSYNC_DB: /data/openbanksync.db
       OPENBANKSYNC_PUBLIC_URL: ${OPENBANKSYNC_PUBLIC_URL:-http://127.0.0.1:8787}
+      # Admin UI password. Leave empty to keep the UI open on a private network.
+      OPENBANKSYNC_ADMIN_PASSWORD: ${OPENBANKSYNC_ADMIN_PASSWORD:-}
+      OPENBANKSYNC_SECRET: ${OPENBANKSYNC_SECRET:-}
+      # Background sync + scheduled feeds inside the server process.
+      OPENBANKSYNC_SCHEDULER: ${OPENBANKSYNC_SCHEDULER:-1}
+      OPENBANKSYNC_SYNC_MINUTES: ${OPENBANKSYNC_SYNC_MINUTES:-60}
+      # Optional Plaid credentials for the Plaid provider.
+      PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
+      PLAID_SECRET: ${PLAID_SECRET:-}
+      PLAID_ENV: ${PLAID_ENV:-sandbox}
     volumes:
       - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

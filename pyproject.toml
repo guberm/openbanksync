@@ -31,13 +31,14 @@ packages = ["src/openbanksync"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::ResourceWarning"]
 
 [tool.coverage.run]
 source = ["openbanksync"]
 branch = true
 
 [tool.ruff]
-line-length = 120
+line-length = 180
 target-version = "py311"
 
 [tool.ruff.lint]

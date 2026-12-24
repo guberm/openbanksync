@@ -7,7 +7,6 @@ import base64
 import pytest
 
 from openbanksync import mcp_server
-from openbanksync.config import Settings
 from openbanksync.store import Store
 
 from .conftest import SEED

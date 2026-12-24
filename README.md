@@ -1,19 +1,29 @@
 # OpenBankSync
 
-Self-hosted, open-source bank data bridge with a **SimpleFIN-compatible API**, an **MCP server**, and **Sure sync** out of the box.
+Self-hosted, open-source bank data bridge with a **SimpleFIN-compatible API**, an **MCP server**, an **admin UI**, and **Sure sync** out of the box.
 
-OpenBankSync is a replacement for hosted SimpleFIN bridges (SimpleFIN Bridge, BankSync): you run it yourself, connect it to your bank data source, and every SimpleFIN-speaking app (Sure, Actual Budget, Home Assistant, ...) or AI agent (via MCP) reads balances and transactions from your own server.
+OpenBankSync is a replacement for hosted SimpleFIN bridges (SimpleFIN Bridge, BankSync): you run it yourself, connect it to your bank data sources, and every SimpleFIN-speaking app (Sure, Actual Budget, Home Assistant, ...) or AI agent (via MCP) reads balances and transactions from your own server.
 
-> Status: **0.1.0 skeleton**. The SimpleFIN API, grant lifecycle, MCP server and Sure sync path work end to end. Bank connectivity currently comes from a file-backed JSON snapshot; the Plaid provider is the next milestone.
+> Status: **0.2.0**. All roadmap items are implemented: Plaid provider, chained SimpleFIN sources, admin UI, remote Streamable HTTP MCP with API keys, feeds/enrichments/webhooks/scheduler, Docker packaging and release automation.
 
-## What works today
+## Features
 
 - **SimpleFIN API** (`/simplefin`): `GET /info`, `GET /create`, `POST /claim/{token}`, `GET /accounts` with Basic auth.
-- **SimpleFIN v1 + v2 superset Account Set**: `accounts`, `connections`, `errors`, `errlist`; every field is always present (`null` when unknown); money values are decimal strings.
+- **SimpleFIN v1 + v2 superset Account Set**: `accounts`, `connections`, `errors`, `errlist`; money values are decimal strings.
 - **Query parameters**: `start-date`, `end-date`, `pending=1`, `account=<id>` (repeatable), `balances-only=1`, `version=2`.
 - **Grants**: one-time setup token (base64 claim URL) -> Access URL; per-account scope; rotate and revoke; secrets stored as SHA-256 hashes in SQLite.
-- **Providers**: `file` (JSON Account Set snapshot import), `plaid` (roadmap placeholder with a frozen interface).
-- **MCP server** over stdio: `server_info`, `list_connections`, `list_accounts`, `get_balances`, `get_transactions`, `sync_now`, `create_setup_token`.
+- **Providers** (provider-agnostic connections, reconnect prompts):
+  - `plaid`: Link flow (create/update link tokens, exchange public tokens), item/access-token storage, balances pull, incremental `transactions/sync` with cursor and removals, re-auth detection (`requires_reauth`).
+  - `simplefin`: chain another SimpleFIN server (Bridge, BankSync, or another OpenBankSync) by Access URL.
+  - `file`: import a JSON Account Set snapshot (`examples/seed.json`).
+- **Admin UI** (`/ui`): dashboard, grant create/rotate/revoke, connection health, Plaid connect/reconnect page, SimpleFIN source management, transaction browser with filters, sync history, feeds, rules, webhooks, API keys. Optional password login.
+- **MCP server**:
+  - stdio (`openbanksync mcp`) for local agents.
+  - Streamable HTTP at `POST /mcp` authenticated with scoped OpenBankSync API keys (`Authorization: Bearer <key>` or `X-API-Key`).
+- **Feeds**: export transactions to JSONL, CSV files or signed webhooks; optional field mapping; incremental cursor on `updated_at`; manual or scheduled (minutes).
+- **Enrichments**: rule engine (match by account, description contains/regex, payee, amount range, pending; actions set payee/memo/category, add tags, exclude), duplicate screen and transfer matching across accounts.
+- **Webhooks**: HMAC-SHA256 signed events (`sync.completed`, `sync.failed`, `feed.completed`), per-hook event subscription, delivery history.
+- **Scheduler**: in-process background thread (`OPENBANKSYNC_SCHEDULER=1`) or foreground `scheduler`/`tick` CLI; syncs due providers every N minutes and runs due feeds.
 - **Sure sync**: paste the setup token into Sure's SimpleFIN provider; verified against Sure's `Provider::Simplefin` client (claim exchange + account pull).
 
 ## Quick start
@@ -23,27 +33,22 @@ git clone https://github.com/guberm/openbanksync.git
 cd openbanksync
 uv sync --extra dev
 
-# create the database and load the demo snapshot
 export OPENBANKSYNC_DB="$PWD/openbanksync.db"
 export OPENBANKSYNC_PUBLIC_URL="http://127.0.0.1:8787"
 uv run openbanksync init-db
 uv run openbanksync import examples/seed.json
 
-# run the HTTP server
+# run the HTTP server (UI at http://127.0.0.1:8787/ui)
 uv run openbanksync serve --host 0.0.0.0 --port 8787
 ```
 
-Create a grant and print its setup token:
+Create a grant from the UI (**Grants -> Create setup token**) or the CLI:
 
 ```bash
 uv run openbanksync token create --label "Sure"
 ```
 
-The output contains:
-
-- `claim_url`: the one-time claim URL
-- `setup_token`: base64 of `claim_url` (this is what SimpleFIN clients paste)
-- `access_id`
+The output contains `claim_url`, `setup_token` (base64 of `claim_url`, what SimpleFIN clients paste) and `access_id`.
 
 Claim it yourself to check the API:
 
@@ -53,21 +58,64 @@ ACCESS_URL=$(curl -s -X POST -H 'Content-Length: 0' "$CLAIM_URL")
 curl -s "$ACCESS_URL/accounts?version=2"
 ```
 
+## Docker
+
+```bash
+cp .env.example .env   # set OPENBANKSYNC_PUBLIC_URL, admin password, Plaid creds if used
+docker compose up -d --build
+```
+
+The image is published to GHCR on version tags:
+
+```bash
+docker run -d --name openbanksync -p 8787:8787 \
+  -v openbanksync-data:/data \
+  -e OPENBANKSYNC_PUBLIC_URL=http://localhost:8787 \
+  -e OPENBANKSYNC_ADMIN_PASSWORD=change-me \
+  -e OPENBANKSYNC_SCHEDULER=1 \
+  ghcr.io/guberm/openbanksync:latest
+```
+
+Data (SQLite DB) lives in the `/data` volume. The container runs as a non-root user and exposes a `/healthz` healthcheck.
+
 ## Connecting Sure
 
-1. `openbanksync token create --label "Sure"` and copy `setup_token`.
+1. `openbanksync token create --label "Sure"` (or UI) and copy `setup_token`.
 2. In Sure: **Settings -> Providers -> SimpleFIN -> Setup Token**, paste the token, **Save and connect**.
 3. Sure calls `POST <claim_url>` once, stores the returned Access URL, then polls `GET <access_url>/accounts?version=2`.
 
-The OpenBankSync server must be reachable from the Sure container. For a self-hosted setup on a private network, set `OPENBANKSYNC_PUBLIC_URL` to the address Sure can reach before creating the token (the claim URL and Access URL are built from it).
+The OpenBankSync server must be reachable from the Sure container. Set `OPENBANKSYNC_PUBLIC_URL` to the address Sure can reach before creating the token (claim URL and Access URL are built from it).
+
+## Plaid setup
+
+Set `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`sandbox`, `development` or `production`).
+
+- **UI**: open `/ui/plaid`, click **Connect a bank with Plaid** (uses Plaid Link), then run **Sync Plaid now** on `/ui/connections`. A `requires_reauth` item shows **Reconnect**, which opens Link in update mode.
+- **CLI**: `openbanksync plaid link-token` (use the token in any Plaid Link client), `openbanksync plaid exchange <public_token> [--institution-name NAME]`, then `openbanksync sync --provider plaid`.
+- **Institutions search**: `openbanksync plaid search "cibc"`.
+
+Plaid item access tokens are stored in the SQLite database. Protect the DB file like a password. Re-auth failures mark the connection `requires_reauth` and are reported to SimpleFIN clients as `con.auth`.
+
+## Chaining another SimpleFIN server
+
+```bash
+openbanksync source add "https://<id>:<secret>@bridge.example/simplefin" --label BankSync
+openbanksync sync --provider simplefin
+```
+
+Remote connections/accounts/transactions are namespaced under `sfin<source_id>_...`. A revoked upstream Access URL marks that source's connections `requires_reauth`; update the URL from `/ui/sources` or `openbanksync source update <id> <new_url>`.
+
+## Admin UI and authentication
+
+Open `http://<host>:8787/ui`.
+
+- Without `OPENBANKSYNC_ADMIN_PASSWORD` the UI is open (intended for localhost or a private tailnet).
+- With a password set, `/ui` requires login and sets an HMAC-signed session cookie (7 days). Set `OPENBANKSYNC_SECRET` to pin the signing key.
+- The MCP endpoint `/mcp` is always protected by API keys, independent of the UI password.
 
 ## MCP server
 
-```bash
-openbanksync mcp   # stdio transport
-```
-
-Example MCP client config:
+### stdio
 
 ```json
 {
@@ -84,33 +132,96 @@ Example MCP client config:
 }
 ```
 
+### Remote Streamable HTTP
+
+Create a key in **UI -> API keys** or `openbanksync apikey create --label agent --scope read --scope sync`.
+The endpoint is `POST http://<host>:8787/mcp` (stateless Streamable HTTP, JSON responses).
+
+Available scopes: `read`, `sync`, `tokens`, `feeds`, `admin` (`admin` implies all).
+
+```bash
+curl -s http://127.0.0.1:8787/mcp \
+  -H "Authorization: Bearer $OPENBANKSYNC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
 Tools:
 
-| Tool | Purpose |
-| --- | --- |
-| `server_info` | Server version, public URL, connection/account counts |
-| `list_connections` | Connected institutions with status |
-| `list_accounts` | Accounts and balances (optionally by `connection_id`) |
-| `get_balances` | Latest ledger + available balances |
-| `get_transactions` | Transactions, filterable by account, date range, pending, limit |
-| `sync_now` | Pull fresh data from a provider into the local store |
-| `create_setup_token` | Create a new SimpleFIN grant and return a setup token |
+| Tool | Scope | Purpose |
+| --- | --- | --- |
+| `server_info` | read | Server version, public URL, connection/account counts |
+| `list_connections` | read | Connected institutions with status |
+| `list_accounts` | read | Accounts and balances (optionally by `connection_id`) |
+| `get_balances` | read | Latest ledger + available balances |
+| `get_transactions` | read | Transactions with account, date range, pending, category, search, limit |
+| `list_institutions` | read | Connected institutions catalog with account counts |
+| `get_sync_runs` | read | Recent sync history |
+| `list_feeds` | read | Configured feeds |
+| `sync_now` | sync | Sync `file`, `plaid`, `simplefin` or `all` |
+| `enrich_now` | sync | Re-run rules, duplicates and transfer matching |
+| `create_setup_token` | tokens | Create a SimpleFIN grant and setup token |
+| `run_feed` | feeds | Run a feed by id |
+| `create_api_key` | admin | Create another remote API key |
 
-Read-only tools plus `sync_now` and `create_setup_token` are exposed in 0.1.0.
+## Feeds
+
+A feed selects transactions (all accounts or a subset) and exports them:
+
+- `jsonl`: append one JSON object per line to `config.path`.
+- `csv`: append rows to `config.path` (header written once).
+- `webhook`: POST `{feed_id, feed, count, rows}` to `config.url`, signed with `X-OpenBankSync-Signature: sha256=...` when `config.secret` is set.
+
+Optional `field_map` maps output column -> source field, e.g. `{"date": "date", "amount": "amount", "who": "payee", "acct": "account_name"}`. Default fields: `id, date, amount, description, payee, memo, account_id, account_name, currency, category, tags, pending, transfer_group`.
+
+Feeds run manually (UI/CLI/MCP) or on a schedule (`--schedule 60` minutes; scheduler ticks every `OPENBANKSYNC_FEED_INTERVAL_SECONDS`, default 300). Failed runs record an error and do not advance the feed cursor.
+
+## Enrichments
+
+Rules (priority order, lower first) match on `account_id`, `description_contains`, `description_regex`, `payee_contains`, `amount_min`, `amount_max`, `pending` and act with `set_payee`, `set_memo`, `set_category`, `add_tags` (list) or `exclude` (bool). After every sync (or `openbanksync enrich`) the pipeline:
+
+1. Resets derived fields and applies rules.
+2. Marks same-account duplicates (same day, amount and normalized description) with `duplicate_of`.
+3. Pairs opposite-amount transactions in different accounts within 3 days as transfers (`transfer_group`).
+
+## Webhooks
+
+Register a webhook with a URL, optional signing secret and event list (`sync.completed`, `sync.failed`, `feed.completed`; empty = all). Deliveries include `X-OpenBankSync-Event` and `X-OpenBankSync-Signature: sha256=<hex hmac of raw body>` headers; results are saved in delivery history.
 
 ## CLI
 
 ```text
 openbanksync init-db
 openbanksync import <file.json>
-openbanksync sync --provider file --file <file.json>
-openbanksync token create [--label LABEL] [--account ACCOUNT_ID ...]
-openbanksync token list
-openbanksync token rotate <access_id>
-openbanksync token revoke <access_id>
+openbanksync sync --provider file|plaid|simplefin|all [--file FILE]
+openbanksync token create|list|rotate|revoke ...
+openbanksync apikey create|list|revoke ...
+openbanksync plaid link-token|exchange|items|remove|update-link|search ...
+openbanksync source add|list|update|remove ...
+openbanksync feed add|list|run|delete ...
+openbanksync rule add|list|delete ...
+openbanksync webhook add|list|delete ...
+openbanksync enrich
+openbanksync tick
+openbanksync scheduler [--interval 60]
 openbanksync serve [--host 127.0.0.1] [--port 8787]
 openbanksync mcp
 ```
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENBANKSYNC_DB` | `~/.local/share/openbanksync/openbanksync.db` | SQLite database path |
+| `OPENBANKSYNC_PUBLIC_URL` | `http://127.0.0.1:8787` | URL used in claim/Access URLs and redirects |
+| `OPENBANKSYNC_ADMIN_PASSWORD` | empty | Admin UI password (empty = open) |
+| `OPENBANKSYNC_SECRET` | derived | UI session cookie signing key |
+| `OPENBANKSYNC_SCHEDULER` | `0` | Run background scheduler in `serve` |
+| `OPENBANKSYNC_SYNC_MINUTES` | `60` | Provider sync interval (0 disables scheduled sync) |
+| `OPENBANKSYNC_FEED_INTERVAL_SECONDS` | `300` | Scheduler pass interval |
+| `OPENBANKSYNC_IMPORT_FILE` | empty | Default snapshot for `file` provider |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` | empty, empty, `sandbox` | Plaid provider credentials |
 
 ## SimpleFIN protocol notes
 
@@ -128,33 +239,41 @@ openbanksync mcp
 
 ```text
 src/openbanksync/
-  app.py           FastAPI app, /healthz, minimal /ui status page
+  app.py           FastAPI app, lifespan, /healthz, MCP mount
   simplefin.py     SimpleFIN router (info, create, claim, accounts)
-  store.py         SQLite schema and access/grant logic
-  sync.py          provider registry and sync runner
-  providers/       base.py, manual.py (file), plaid.py (stub)
-  mcp_server.py    MCP server (stdio)
+  web.py           Admin UI (server-rendered HTML)
+  middleware.py    MCP API-key ASGI middleware
+  store.py         SQLite schema, grants, keys, feeds, rules, webhooks, runs
+  auth.py          UI session signing and API-key scopes
+  sync.py          provider registry, sync runner, enrichment/webhook hooks
+  scheduler.py     due-provider and due-feed tick loop
+  enrich.py        rules, duplicate screen, transfer matching
+  feeds.py         jsonl/csv/webhook exports
+  webhooks.py      signed webhook deliveries
+  providers/       base.py, manual.py (file), plaid.py, simplefin_remote.py
+  mcp_server.py    MCP tools + Streamable HTTP app (stdio too)
   cli.py           command line
 examples/seed.json demo Account Set snapshot
-tests/             24 tests
+tests/             full test suite (unit + TestClient + MockTransport)
 ```
-
-## Roadmap
-
-1. **Plaid provider**: Link flow, item/access-token storage, `transactions/sync` + balances pull for US/Canadian institutions.
-2. **Web admin UI**: create/rotate/revoke grants, connection health, sync history (the `/ui` page is read-only today).
-3. **Remote MCP**: Streamable HTTP transport with OAuth or API keys, mirroring BankSync's hosted MCP.
-4. **Multiple providers & institutions catalog**: provider-agnostic connections, reconnect prompts.
-5. **Sync pipeline**: feeds, field mappings, enrichments (rules, dedupe, transfer matching), webhooks and scheduled syncs.
-6. **Packaging**: Docker image (GHCR), compose file, release automation.
 
 ## Development
 
 ```bash
 uv venv
 uv pip install -e ".[dev]"
-pytest
+pytest -q --cov=openbanksync --cov-report=term-missing
+ruff check src tests
 ```
+
+CI runs pytest on Python 3.11, 3.12 and 3.13 plus ruff on every push to `main` and on pull requests. Pushing a `v*` tag builds and publishes `ghcr.io/guberm/openbanksync` and creates a GitHub release.
+
+## Security notes
+
+- Set `OPENBANKSYNC_ADMIN_PASSWORD` whenever the server is reachable beyond localhost; the UI can create setup tokens and API keys.
+- Treat the SQLite database as a secret: it stores Plaid access tokens, SimpleFIN source Access URLs and webhook secrets. Grant tokens themselves are stored hashed (SHA-256), but pending setup tokens keep the secret until claimed.
+- API keys are stored as SHA-256 hashes and can be revoked; use the narrowest scope.
+- Serve behind TLS (reverse proxy or private network) because the SimpleFIN Access URL and API keys travel in headers.
 
 ## License
 

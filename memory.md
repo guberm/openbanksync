@@ -1,24 +1,32 @@
 # OpenBankSync project memory
 
-Status: 0.1.0 skeleton built 2026-12-23.
+Status: 0.2.0 complete (all roadmap items) as of 2026-12-24.
 
 ## Done
 - Repo at /home/mg/projects/openbanksync, GitHub guberm/openbanksync.
 - SimpleFIN v1+v2 superset API: info, create, claim, accounts; grants with one-time setup tokens, scope, rotate, revoke.
-- SQLite store: connections, accounts, transactions.
-- Providers: file JSON snapshot; plaid stub (roadmap).
-- MCP server (stdio) with 7 tools.
-- Sure sync verified against Sure's real Provider::Simplefin client on flex-backup (claim + get_accounts, 2 accounts).
-- 24 pytest tests pass.
+- Providers: file snapshot, Plaid (link tokens, exchange, item storage, balances, transactions/sync cursor + removals, reauth detection, update-link, remove, institutions search), SimpleFIN chaining (namespaced ids, errlist con.auth).
+- Admin UI (server-rendered): login (optional password), dashboard, grants, connections, Plaid connect/reconnect, SimpleFIN sources, transactions, feeds, rules, webhooks, API keys, sync history.
+- Remote MCP: Streamable HTTP at POST /mcp, stateless, scoped API keys (read/sync/tokens/feeds/admin) via ASGI middleware; 13 tools.
+- Feeds: jsonl/csv/webhook exports, field map, incremental updated_at cursor, schedule_minutes, feed_runs history.
+- Enrichments: rule engine (priority, match conditions, actions), duplicate screen, transfer matching; runs after each sync.
+- Webhooks: HMAC signed, event filters, delivery history; events sync.completed/sync.failed/feed.completed.
+- Scheduler: run_tick + background thread in app (OPENBANKSYNC_SCHEDULER=1) + CLI scheduler/tick.
+- Packaging: Dockerfile (non-root, healthcheck), docker-compose, GHCR publish workflow + release job on v* tags, CI workflow (pytest 3.11/3.12/3.13 + ruff on push to main).
+- Tests: full suite (~107 tests) covering API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler; coverage ~92% (pytest-cov).
+- Sure sync verified earlier against Sure's real Provider::Simplefin client on flex-backup.
 
 ## Decisions
-- Python/FastAPI + SQLite, MCP SDK 2.x (MCPServer).
+- Python/FastAPI + SQLite, MCP SDK 2.x (MCPServer; tools are plain functions re-registered per server; structured_content field).
+- Remote MCP stateless HTTP + JSON responses so contextvars (API key scopes + app store) apply per request without session state.
 - Access secrets stored as SHA-256; setup tokens single-use, store plaintext secret until claim.
-- Money as decimal strings in SimpleFIN shape.
-- Sure pulls via SimpleFIN protocol; no separate push API needed.
+- Plaid tokens and SimpleFIN source URLs stored in SQLite (documented as secret; protect DB).
+- SimpleFIN chaining prefixes ids with sfin<source_id>_.
+- Instruction: UI mutations open when OPENBANKSYNC_ADMIN_PASSWORD unset; MCP always key-protected.
+- Avoid em dash in docs; keep project files ASCII-safe mostly.
 
-## Next
-- Plaid provider (link flow, token storage, transactions/balance sync).
-- Remote MCP (streamable HTTP) + web UI for grants.
-- Docker image + GHCR publish.
-- Feeds/enrichments/webhooks later.
+## Next / ideas
+- Real Plaid sandbox/production smoke test with live credentials (so far mock transport only).
+- Optional OAuth for remote MCP (currently API keys only).
+- PyPI package publishing if requested.
+- Test Docker image build in CI (currently Dockerfile/compose not built in CI; publish workflow builds on tags).

@@ -16,9 +16,9 @@ class Provider(ABC):
     name: str = "base"
 
     @abstractmethod
-    def fetch(self) -> dict[str, Any]:
+    def fetch(self, store: Store | None = None) -> dict[str, Any]:
         """Return a SimpleFIN-shaped Account Set with connections and accounts."""
 
-    def sync(self, store: Store) -> dict[str, int]:
-        payload = self.fetch()
+    def sync(self, store: Store) -> dict[str, Any]:
+        payload = self.fetch(store)
         return store.upsert_snapshot(payload, provider=self.name)

@@ -34,12 +34,19 @@ def test_file_provider_missing_file(tmp_path):
         FileProvider(tmp_path / "missing.json").fetch()
 
 
-def test_plaid_provider_is_stub(monkeypatch):
+def test_file_provider_rejects_bad_snapshot(tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_text('{"nope": []}')
+    with pytest.raises(ProviderError, match="accounts"):
+        FileProvider(path).fetch()
+
+
+def test_plaid_provider_unconfigured(monkeypatch):
     monkeypatch.delenv("PLAID_CLIENT_ID", raising=False)
     monkeypatch.delenv("PLAID_SECRET", raising=False)
+    provider = PlaidProvider()
+    assert provider.configured is False
     with pytest.raises(ProviderError, match="not configured"):
-        PlaidProvider().fetch()
-    monkeypatch.setenv("PLAID_CLIENT_ID", "cid")
-    monkeypatch.setenv("PLAID_SECRET", "sec")
-    with pytest.raises(ProviderError, match="roadmap placeholder"):
-        PlaidProvider().fetch()
+        provider.client.create_link_token()
+    with pytest.raises(ProviderError, match="sync"):
+        provider.fetch()

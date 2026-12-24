@@ -20,7 +20,7 @@ class FileProvider(Provider):
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path or os.environ.get("OPENBANKSYNC_IMPORT_FILE", "") or "")
 
-    def fetch(self) -> dict[str, Any]:
+    def fetch(self, store: Any = None) -> dict[str, Any]:
         if not self.path or not self.path.exists():
             raise ProviderError(
                 "File provider needs a JSON snapshot: pass a path or set OPENBANKSYNC_IMPORT_FILE"
