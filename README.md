@@ -1,5 +1,7 @@
 # OpenBankSync
 
+[![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/guberm/openbanksync/actions/workflows/ci.yml)
+
 Self-hosted, open-source bank data bridge with a **SimpleFIN-compatible API**, an **MCP server**, an **admin UI**, and **Sure sync** out of the box.
 
 OpenBankSync is a replacement for hosted SimpleFIN bridges (SimpleFIN Bridge, BankSync): you run it yourself, connect it to your bank data sources, and every SimpleFIN-speaking app (Sure, Actual Budget, Home Assistant, ...) or AI agent (via MCP) reads balances and transactions from your own server.
