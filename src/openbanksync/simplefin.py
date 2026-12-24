@@ -183,10 +183,29 @@ def accounts(request: Request) -> Response:
                 "org_url": conn.get("institution_url") or "",
                 "sfin_url": conn.get("institution_url") or "",
             }
-            if conn.get("status") == "requires_reauth":
+            if conn.get("status") != "good":
                 msg = f"Connection to {org_name} may need attention"
                 errors.append(msg)
-                errlist.append({"code": "con.auth", "msg": msg, "conn_id": conn_id})
+                code = "con.auth" if conn.get("status") == "requires_reauth" else "act.failed"
+                errlist.append({"code": code, "msg": msg, "conn_id": conn_id})
+
+    for conn_id, conn in conns.items():
+        if conn_id in used_connections or conn.get("status") == "good":
+            continue
+        org_id = conn.get("institution_id") or conn_id
+        org_name = conn.get("institution_name") or conn.get("name") or "Unknown institution"
+        used_connections[conn_id] = {
+            "conn_id": conn_id,
+            "name": conn.get("name") or org_name,
+            "org_id": org_id,
+            "org_name": org_name,
+            "org_url": conn.get("institution_url") or "",
+            "sfin_url": conn.get("institution_url") or "",
+        }
+        msg = f"Connection to {org_name} may need attention"
+        errors.append(msg)
+        code = "con.auth" if conn.get("status") == "requires_reauth" else "act.failed"
+        errlist.append({"code": code, "msg": msg, "conn_id": conn_id})
 
     body = {
         "accounts": out_accounts,

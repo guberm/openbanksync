@@ -6,7 +6,7 @@ Self-hosted, open-source bank data bridge with a **SimpleFIN-compatible API**, a
 
 OpenBankSync is a replacement for hosted SimpleFIN bridges (SimpleFIN Bridge, BankSync): you run it yourself, connect it to your bank data sources, and every SimpleFIN-speaking app (Sure, Actual Budget, Home Assistant, ...) or AI agent (via MCP) reads balances and transactions from your own server.
 
-> Status: **0.3.0**. Redesigned admin UI with an Add accounts hub, clearer Plaid and SimpleFIN source flows, and upstream SimpleFIN error propagation. All roadmap items from 0.2.0 remain implemented: Plaid provider, chained SimpleFIN sources, admin UI, remote Streamable HTTP MCP with API keys, feeds/enrichments/webhooks/scheduler, Docker packaging and release automation.
+> Status: **0.3.1**. Redesigned admin UI with an Add accounts hub, clearer Plaid and SimpleFIN source flows, and upstream SimpleFIN error propagation (including connections without accounts). All roadmap items from 0.2.0 remain implemented: Plaid provider, chained SimpleFIN sources, admin UI, remote Streamable HTTP MCP with API keys, feeds/enrichments/webhooks/scheduler, Docker packaging and release automation.
 
 ## Features
 

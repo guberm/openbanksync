@@ -141,3 +141,28 @@ def test_requires_reauth_surfaces_con_auth(app, client):
     assert data["errlist"][0]["code"] == "con.auth"
     assert data["errlist"][0]["msg"].startswith("Connection to Demo Credit Union may need attention")
     assert data["errors"] == ["Connection to Demo Credit Union may need attention"]
+
+
+def test_connection_errors_without_accounts_surface_in_errlist(app, client):
+    app.state.store.mark_connection_status("demo_bank", "error")
+    app.state.store.upsert_snapshot(
+        {
+            "connections": [
+                {"conn_id": "tangerine", "name": "Tangerine", "status": "error"},
+                {"conn_id": "oldbank", "name": "Old Bank", "status": "requires_reauth"},
+                {"conn_id": "hidden", "name": "Hidden Good", "status": "good"},
+            ],
+            "accounts": [],
+        },
+        provider="simplefin",
+    )
+    _grant, setup_token = make_grant(app)
+    headers = _auth_header(_claim(client, setup_token))
+    data = client.get("/simplefin/accounts", headers=headers).json()
+    names = {c["name"] for c in data["connections"]}
+    assert {"Demo Credit Union", "Tangerine", "Old Bank"} <= names
+    assert "Hidden Good" not in names
+    codes = {e["conn_id"]: e["code"] for e in data["errlist"]}
+    assert codes["demo_bank"] == "act.failed"
+    assert codes["tangerine"] == "act.failed"
+    assert codes["oldbank"] == "con.auth"
