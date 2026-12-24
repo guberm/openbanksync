@@ -78,6 +78,26 @@ def test_source_sync_prefixes_ids_and_flags_reauth(tmp_path):
     assert conns[f"sfin{source_id}_c2"]["status"] == "requires_reauth"
 
 
+def test_source_sync_preserves_upstream_errors(tmp_path):
+    store = Store(tmp_path / "sfin.db")
+    source_id = store.add_simplefin_source("Bridge", "https://user:pass@bridge.test/simplefin")
+    payload = _payload(conn_ids=("c1", "c2"))
+    payload["errlist"] = [
+        {"code": "act.failed", "msg": "Data from Tangerine could not be read completely", "conn_id": "c2"},
+        "ignored-non-dict-error",
+    ]
+    payload["errors"] = ["Data from Tangerine could not be read completely"]
+    transport, _ = make_transport(payload=payload)
+    provider = SimpleFinProvider(transport=transport)
+    data = provider._fetch_source(store.list_simplefin_sources()[0])
+    assert data["errors"] == payload["errors"]
+    assert data["errlist"][0]["conn_id"] == f"sfin{source_id}_c2"
+    assert data["errlist"][1] == "ignored-non-dict-error"
+    provider.sync(store)
+    conns = {c["id"]: c for c in store.list_connections()}
+    assert conns[f"sfin{source_id}_c2"]["status"] == "error"
+
+
 def test_source_sync_reauth_marks_existing_connection(tmp_path):
     store = Store(tmp_path / "sfin.db")
     source_id = store.add_simplefin_source("Bridge", "https://user:pass@bridge.test/simplefin")

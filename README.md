@@ -6,7 +6,7 @@ Self-hosted, open-source bank data bridge with a **SimpleFIN-compatible API**, a
 
 OpenBankSync is a replacement for hosted SimpleFIN bridges (SimpleFIN Bridge, BankSync): you run it yourself, connect it to your bank data sources, and every SimpleFIN-speaking app (Sure, Actual Budget, Home Assistant, ...) or AI agent (via MCP) reads balances and transactions from your own server.
 
-> Status: **0.2.0**. All roadmap items are implemented: Plaid provider, chained SimpleFIN sources, admin UI, remote Streamable HTTP MCP with API keys, feeds/enrichments/webhooks/scheduler, Docker packaging and release automation.
+> Status: **0.3.0**. Redesigned admin UI with an Add accounts hub, clearer Plaid and SimpleFIN source flows, and upstream SimpleFIN error propagation. All roadmap items from 0.2.0 remain implemented: Plaid provider, chained SimpleFIN sources, admin UI, remote Streamable HTTP MCP with API keys, feeds/enrichments/webhooks/scheduler, Docker packaging and release automation.
 
 ## Features
 
@@ -111,6 +111,8 @@ Remote connections/accounts/transactions are namespaced under `sfin<source_id>_.
 
 Open `http://<host>:8787/ui`.
 
+- **Add accounts** (`/ui/add`) is the hub for new sources: open Plaid (`/ui/plaid`), manage SimpleFIN sources (`/ui/sources`), or paste a JSON Account Set snapshot to import.
+- **Accounts** (`/ui/accounts`) lists every account; **Connections** (`/ui/connections`) shows provider status and sync actions.
 - Without `OPENBANKSYNC_ADMIN_PASSWORD` the UI is open (intended for localhost or a private tailnet).
 - With a password set, `/ui` requires login and sets an HMAC-signed session cookie (7 days). Set `OPENBANKSYNC_SECRET` to pin the signing key.
 - The MCP endpoint `/mcp` is always protected by API keys, independent of the UI password.

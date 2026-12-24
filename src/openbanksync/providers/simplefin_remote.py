@@ -95,9 +95,12 @@ def _prefix_snapshot(data: dict[str, Any], source_id: int, label: str | None) ->
 
     connections: list[dict[str, Any]] = []
     status_by_conn: dict[str, str] = {}
+    errlist: list[Any] = []
     for err in data.get("errlist", []) or []:
-        if isinstance(err, dict) and err.get("code") == "con.auth" and err.get("conn_id"):
-            status_by_conn[pid(err["conn_id"])] = "requires_reauth"
+        if isinstance(err, dict) and err.get("conn_id"):
+            err = {**err, "conn_id": pid(err["conn_id"])}
+            status_by_conn[err["conn_id"]] = "requires_reauth" if err.get("code") == "con.auth" else "error"
+        errlist.append(err)
     for conn in data.get("connections", []) or []:
         item = dict(conn)
         item["conn_id"] = pid(conn.get("conn_id"))
@@ -105,10 +108,10 @@ def _prefix_snapshot(data: dict[str, Any], source_id: int, label: str | None) ->
         item["status"] = status_by_conn.get(item["conn_id"], "good")
         connections.append(item)
     known = {c["conn_id"] for c in connections}
-    for conn_id in status_by_conn:
+    for conn_id, status in status_by_conn.items():
         if conn_id not in known:
             connections.append(
-                {"conn_id": conn_id, "name": conn_id, "org_id": conn_id, "org_name": conn_id, "status": "requires_reauth"}
+                {"conn_id": conn_id, "name": conn_id, "org_id": conn_id, "org_name": conn_id, "status": status}
             )
 
     accounts: list[dict[str, Any]] = []
@@ -123,4 +126,4 @@ def _prefix_snapshot(data: dict[str, Any], source_id: int, label: str | None) ->
             {**tx, "id": pid(tx.get("id"))} for tx in acct.get("transactions", []) or []
         ]
         accounts.append(item)
-    return {"connections": connections, "accounts": accounts, "errors": [], "errlist": []}
+    return {"connections": connections, "accounts": accounts, "errors": list(data.get("errors", []) or []), "errlist": errlist}

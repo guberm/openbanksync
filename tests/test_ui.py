@@ -18,6 +18,8 @@ from .conftest import SEED
 
 PAGES = [
     "/ui",
+    "/ui/accounts",
+    "/ui/add",
     "/ui/grants",
     "/ui/connections",
     "/ui/transactions",
@@ -54,6 +56,32 @@ def test_pages_open_when_unlocked(tmp_path):
     assert root.headers["location"] == "/ui"
     assert client.get("/ui/login", follow_redirects=False).status_code == 303
     assert client.get("/healthz").json()["status"] == "ok"
+
+
+def test_add_accounts_and_import_snapshot(tmp_path):
+    app = make_app(tmp_path)
+    client = TestClient(app)
+    add_page = client.get("/ui/add").text
+    assert "Open Plaid" in add_page
+    assert "Manage SimpleFIN sources" in add_page
+    assert "Import a JSON snapshot" in add_page
+
+    bad_json = client.post("/ui/import", data={"snapshot": "{"}, follow_redirects=False)
+    assert bad_json.status_code == 303
+    assert "Invalid%20snapshot" in bad_json.headers["location"]
+    bad_shape = client.post("/ui/import", data={"snapshot": "[]"}, follow_redirects=False)
+    assert "Invalid%20snapshot" in bad_shape.headers["location"]
+
+    ok = client.post("/ui/import", data={"snapshot": SEED.read_text()}, follow_redirects=False)
+    assert ok.status_code == 303
+    assert ok.headers["location"].startswith("/ui/accounts?notice=")
+    assert "Imported%20snapshot" in ok.headers["location"]
+
+    empty_app = create_app(Settings(database_path=tmp_path / "empty-ui.db", public_base_url="http://testserver"))
+    empty = TestClient(empty_app).get("/ui").text
+    assert "No accounts yet" in empty
+    assert "No connections yet" in empty
+    assert "No sync runs yet" in empty
 
 
 def test_locked_ui_login_logout(tmp_path):
@@ -168,6 +196,8 @@ def test_sources_crud(tmp_path):
     page = client.get(f"/ui/sources?edit={source['id']}").text
     assert "Update source" in page
     assert "bridge.test" in page
+    add_page = client.get("/ui/add").text
+    assert "1 source" in add_page
     updated = client.post(
         f"/ui/sources/{source['id']}/update", data={"access_url": "https://id2:s2@other.test/simplefin", "label": "New"}, follow_redirects=False
     )

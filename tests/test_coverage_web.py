@@ -39,9 +39,12 @@ LOCKED_POSTS = [
     "/ui/webhooks/x/delete",
     "/ui/keys/create",
     "/ui/keys/x/revoke",
+    "/ui/import",
 ]
 
 LOCKED_GETS = [
+    "/ui/accounts",
+    "/ui/add",
     "/ui/grants",
     "/ui/connections",
     "/ui/plaid",
@@ -74,7 +77,14 @@ def test_ui_helpers_and_notice(tmp_path):
     app = make_app(tmp_path)
     client = TestClient(app)
     text = client.get("/ui?notice=Savalready").text
-    assert '<p class="notice">Savalready</p>' in text
+    assert '<p class="notice" role="status">Savalready</p>' in text
+
+
+def test_add_accounts_page_plaid_configured(tmp_path):
+    app = make_app(tmp_path, plaid_client_id="cid", plaid_secret="sec")
+    text = TestClient(app).get("/ui/add").text
+    assert "Configured" in text
+    assert "Open Plaid" in text
 
 
 def test_connections_page_reconnect_hints_and_sync_buttons(tmp_path):

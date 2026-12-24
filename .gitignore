@@ -5,6 +5,7 @@ __pycache__/
 .env
 .pytest_cache/
 .ruff_cache/
+.ux-gate/
 .coverage
 htmlcov/
 dist/

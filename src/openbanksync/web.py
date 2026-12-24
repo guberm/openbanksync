@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
 from html import escape
 from typing import Any
 from urllib.parse import parse_qs, quote
@@ -18,8 +19,106 @@ from .feeds import DESTINATIONS, run_feed
 from .providers import PlaidError, PlaidProvider, ProviderError
 from .store import ALL_SCOPES, Store, make_setup_token
 from .sync import sync_and_record
+from .ui_assets import BASE_CSS, BASE_JS
 
 router = APIRouter(prefix="/ui", tags=["ui"])
+
+ICONS = {
+    "overview": (
+        '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>'
+        '<rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+    ),
+    "accounts": '<path d="M3 7.5h18v12H3z"/><path d="M3 7.5V5a2 2 0 0 1 2-2h12.5A1.5 1.5 0 0 1 19 4.5v3"/><path d="M16.5 13h1.5"/>',
+    "add": '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    "transactions": '<path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 15l2 3-2 3"/>',
+    "connections": '<path d="M9.5 14.5l5-5"/><path d="M7.2 10.8l-1.4 1.4a3.5 3.5 0 0 0 5 5l1.4-1.4"/><path d="M16.8 13.2l1.4-1.4a3.5 3.5 0 0 0-5-5l-1.4 1.4"/>',
+    "plaid": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    "sources": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    "grants": '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 3h4v4"/>',
+    "feeds": '<path d="M4 11v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8"/><path d="M8 11V7a4 4 0 0 1 8 0v4M3 11h18"/>',
+    "rules": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    "webhooks": '<path d="M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/><path d="M12 3v4M4.5 19l3.5-2M19.5 19L16 17"/>',
+    "keys": '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 3h4v4M14 6l3 3"/>',
+    "sync": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+    "signout": '<path d="M10 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4M8 12h10"/>',
+}
+
+NAV_GROUPS = [
+    (
+        "Operate",
+        [
+            ("/ui", "Overview", "overview"),
+            ("/ui/accounts", "Accounts", "accounts"),
+            ("/ui/add", "Add accounts", "add"),
+            ("/ui/transactions", "Transactions", "transactions"),
+            ("/ui/connections", "Connections", "connections"),
+            ("/ui/plaid", "Plaid", "plaid"),
+            ("/ui/sources", "SimpleFIN sources", "sources"),
+        ],
+    ),
+    (
+        "Automate",
+        [
+            ("/ui/grants", "Grants", "grants"),
+            ("/ui/feeds", "Feeds", "feeds"),
+            ("/ui/rules", "Rules", "rules"),
+            ("/ui/webhooks", "Webhooks", "webhooks"),
+        ],
+    ),
+    (
+        "Developers",
+        [
+            ("/ui/keys", "API keys", "keys"),
+            ("/ui/sync", "Sync history", "sync"),
+        ],
+    ),
+]
+
+PAGE_SUBTITLES = {
+    "Overview": "Your bridge at a glance, with recent sync activity and account balances.",
+    "Accounts": "Every account currently visible through OpenBankSync.",
+    "Add accounts": "Choose how new banks and accounts should reach your bridge.",
+    "Transactions": "Search and filter the transactions stored in your local database.",
+    "Connections": "Institution connections, their status, and available sync actions.",
+    "Plaid": "Connect US and Canadian institutions through Plaid Link.",
+    "SimpleFIN sources": "Chain another SimpleFIN server, such as BankSync or SimpleFIN Bridge.",
+    "Grants": "Create and manage SimpleFIN access for Sure and other client apps.",
+    "Feeds": "Export transactions to files or signed webhooks.",
+    "Rules": "Categorize, tag, exclude, and match transactions after every sync.",
+    "Webhooks": "Send signed event notifications to your own endpoints.",
+    "API keys": "Keys for remote MCP clients using the OpenBankSync endpoint.",
+    "Sync history": "Recent provider sync runs and their results.",
+}
+
+STATUS_TONES = {
+    "good": "good",
+    "ok": "good",
+    "completed": "good",
+    "active": "good",
+    "requires_reauth": "danger",
+    "error": "danger",
+    "failed": "danger",
+    "running": "warn",
+    "pending": "warn",
+    "revoked": "neutral",
+}
+
+
+def _icon(name: str) -> str:
+    return (
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS.get(name, "")}</svg>'
+    )
+
+
+def _badge(text: Any, tone: str = "neutral") -> str:
+    return f'<span class="badge {tone}">{escape(str(text))}</span>'
+
+
+def _status_badge(status: Any) -> str:
+    raw = str(status or "unknown")
+    tone = STATUS_TONES.get(raw, "neutral")
+    return _badge(raw.replace("_", " "), tone)
 
 
 # --------------------------------------------------------------------- helpers
@@ -62,50 +161,68 @@ def _ts(value: Any) -> str:
 
 
 def _notice(request: Request) -> str:
-    text = request.query_params.get("notice") or request.query_params.get("error") or ""
+    error = request.query_params.get("error") or ""
+    text = error or request.query_params.get("notice") or ""
     if not text:
         return ""
-    return f'<p class="notice">{escape(text)}</p>'
+    cls = "notice error" if error else "notice"
+    role = "alert" if error else "status"
+    return f'<p class="{cls}" role="{role}">{escape(text)}</p>'
 
 
 def _nav(request: Request) -> str:
-    if not _session_ok(request):
-        return ""
-    links = [
-        ("/ui", "Dashboard"),
-        ("/ui/grants", "Grants"),
-        ("/ui/connections", "Connections"),
-        ("/ui/transactions", "Transactions"),
-        ("/ui/feeds", "Feeds"),
-        ("/ui/rules", "Rules"),
-        ("/ui/webhooks", "Webhooks"),
-        ("/ui/keys", "API keys"),
-        ("/ui/sync", "Sync history"),
-    ]
-    items = " ".join(f'<a href="{href}">{label}</a>' for href, label in links)
+    path = request.url.path
+    groups = []
+    for heading, links in NAV_GROUPS:
+        rendered = []
+        for href, label, icon in links:
+            active = path == href or (href != "/ui" and path.startswith(href + "/"))
+            cls = "nav-link active" if active else "nav-link"
+            current = ' aria-current="page"' if active else ""
+            rendered.append(f'<a class="{cls}" href="{href}"{current}>{_icon(icon)}<span>{label}</span></a>')
+        groups.append(f'<p class="nav-section">{heading}</p>{"".join(rendered)}')
     logout = ""
     if _settings(request).ui_locked:
-        logout = ' <form method="post" action="/ui/logout" style="display:inline"><button>Logout</button></form>'
-    return f'<nav>{items}{logout}</nav><hr>'
+        logout = f'<form method="post" action="/ui/logout"><button type="submit">{_icon("signout")} Sign out</button></form>'
+    return (
+        f'<a class="brand" href="/ui"><span class="brand-mark">OB</span>'
+        f'<span><span class="brand-name">OpenBankSync</span><span class="brand-sub">Self-hosted bridge</span></span></a>'
+        f'<a class="sidebar-cta" href="/ui/add">{_icon("add")} Add accounts</a>'
+        f'<nav class="nav" aria-label="Main navigation">{"".join(groups)}</nav>'
+        f'<div class="sidebar-foot"><span>Private by design. Your data stays here.</span>{logout}</div>'
+    )
 
 
-def _page(request: Request, title: str, body: str, script: str = "") -> HTMLResponse:
+def _page(request: Request, title: str, body: str, script: str = "", actions: str = "") -> HTMLResponse:
+    if not _session_ok(request):
+        return HTMLResponse(
+            f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(title)} - OpenBankSync</title><style>{BASE_CSS}</style></head>
+<body class="auth-page"><div class="auth-shell">
+<a class="auth-brand" href="/"><span class="brand-mark">OB</span><span>OpenBankSync</span></a>
+{_notice(request)}
+<main class="auth-card">{body}</main>
+</div>{script}</body></html>"""
+        )
+    subtitle = PAGE_SUBTITLES.get(title, "")
+    subtitle_html = f'<p class="page-sub">{escape(subtitle)}</p>' if subtitle else ""
     return HTMLResponse(
         f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)} - OpenBankSync</title>
-<style>
-body{{font-family:system-ui,sans-serif;max-width:1100px;margin:1.5rem auto;padding:0 1rem;color:#1a1a1a}}
-nav a{{margin-right:.8rem}} table{{border-collapse:collapse;width:100%;margin:.8rem 0}}
-td,th{{border:1px solid #ddd;padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.92rem}}
-code{{background:#f4f4f4;padding:.1rem .3rem}} pre{{background:#f4f4f4;padding:.8rem;overflow:auto}}
-form.inline{{display:inline}} .notice{{background:#eef6ff;border:1px solid #bdd7f5;padding:.5rem .8rem}}
-.error{{background:#fff0f0;border-color:#f5bdbd}} label{{display:block;margin:.35rem 0 .2rem}}
-input[type=text],input[type=password],input[type=number],select,textarea{{width:24rem;max-width:100%;padding:.25rem}}
-textarea{{height:4.5rem}} .muted{{color:#666}} .card{{border:1px solid #ddd;border-radius:6px;padding:.8rem 1rem;margin:.8rem 0}}
-button{{cursor:pointer}}
-</style></head>
-<body><h1>OpenBankSync</h1>{_nav(request)}{_notice(request)}{body}{script}</body></html>"""
+<title>{escape(title)} - OpenBankSync</title><style>{BASE_CSS}</style></head>
+<body><div class="app-shell">
+<aside class="sidebar" id="sidebar">{_nav(request)}</aside>
+<div class="main-shell">
+<header class="mobilebar">
+<a class="brand" href="/ui"><span class="brand-mark">OB</span><span class="brand-name">OpenBankSync</span></a>
+<button type="button" class="menu-toggle" aria-expanded="false" aria-controls="sidebar">Menu</button>
+</header>
+<main class="content">
+<header class="page-head"><div><h1>{escape(title)}</h1>{subtitle_html}</div><div class="page-actions">{actions}</div></header>
+{_notice(request)}
+{body}
+</main></div></div>{script}<script>{BASE_JS}</script></body></html>"""
     )
 
 
@@ -118,11 +235,12 @@ def login_page(request: Request) -> HTMLResponse:
     nxt = escape(request.query_params.get("next") or "/ui")
     return _page(
         request,
-        "Login",
-        f'<div class="card"><h2>Admin login</h2><form method="post" action="/ui/login">'
+        "Sign in",
+        '<h1>Admin sign in</h1><p class="muted">Enter the password configured for this OpenBankSync instance.</p>'
+        '<form method="post" action="/ui/login">'
         f'<input type="hidden" name="next" value="{nxt}">'
-        f'<label>Password</label><input type="password" name="password" autofocus> '
-        f'<button type="submit">Log in</button></form></div>',
+        '<label for="admin-password">Password</label><input id="admin-password" type="password" name="password" autofocus>'
+        '<button type="submit">Sign in</button></form>',
     )
 
 
@@ -156,6 +274,31 @@ def logout() -> Response:
 
 
 # ------------------------------------------------------------------- dashboard
+def _accounts_table(accounts: list[dict[str, Any]], connections: list[dict[str, Any]]) -> str:
+    names = {c["id"]: c["name"] for c in connections}
+    rows = "".join(
+        f"<tr><td><strong>{escape(a['name'])}</strong></td>"
+        f"<td>{escape(names.get(a['connection_id'], a['connection_id']))}</td>"
+        f"<td>{escape(a['currency'])}</td>"
+        f"<td class=\"amount\">{escape(str(a['balance']))}</td></tr>"
+        for a in accounts
+    )
+    if not rows:
+        rows = '<tr><td colspan="4"><div class="empty">No accounts yet. <a href="/ui/add">Add an account source</a> to get started.</div></td></tr>'
+    return (
+        "<table><thead><tr><th>Account</th><th>Connection</th><th>Currency</th>"
+        f'<th class="amount">Balance</th></tr></thead><tbody>{rows}</tbody></table>'
+    )
+
+
+def _currency_totals(accounts: list[dict[str, Any]]) -> str:
+    totals: dict[str, Decimal] = {}
+    for account in accounts:
+        currency = account["currency"]
+        totals[currency] = totals.get(currency, Decimal("0")) + Decimal(str(account["balance"]))
+    return " | ".join(f"{amount:,.2f} {currency}" for currency, amount in sorted(totals.items())) or "-"
+
+
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request) -> Response:
@@ -164,30 +307,133 @@ def dashboard(request: Request) -> Response:
     store = _store(request)
     accounts = store.list_accounts()
     connections = store.list_connections()
-    runs = store.list_sync_runs(limit=10)
-    account_rows = "".join(
-        f"<tr><td>{escape(a['name'])}</td><td>{escape(a['currency'])}</td><td>{escape(str(a['balance']))}</td>"
-        f"<td>{escape(a['connection_id'])}</td></tr>"
-        for a in accounts
-    ) or '<tr><td colspan="4" class="muted">No accounts yet. Connect Plaid, add a SimpleFIN source, or import a snapshot.</td></tr>'
+    accesses = store.list_accesses()
+    feeds = store.list_feeds()
+    runs = store.list_sync_runs(limit=8)
+    attention = [c for c in connections if c["status"] != "good"]
+    last_ok = next((r for r in runs if r["status"] == "ok"), None)
+    last_sync = _ts(last_ok["started_at"]) if last_ok else "No syncs yet"
     conn_rows = "".join(
-        f"<tr><td>{escape(c['name'])}</td><td>{escape(c['provider'])}</td>"
-        f"<td>{escape(c['status'])}</td><td>{escape(_ts(c.get('last_sync_at')))}</td></tr>"
+        f"<tr><td><strong>{escape(c['name'])}</strong></td><td>{escape(c['provider'])}</td>"
+        f"<td>{_status_badge(c['status'])}</td><td>{escape(_ts(c.get('last_sync_at')))}</td></tr>"
         for c in connections
-    ) or '<tr><td colspan="4" class="muted">No connections</td></tr>'
+    ) or '<tr><td colspan="4"><div class="empty">No connections yet. <a href="/ui/add">Add your first source</a>.</div></td></tr>'
     run_rows = "".join(
-        f"<tr><td>{escape(_ts(r['started_at']))}</td><td>{escape(r['provider'])}</td><td>{escape(r['status'])}</td>"
-        f"<td>{escape(json.dumps(r['counts']) if r['counts'] else '')}</td><td>{escape(r['error'] or '')}</td></tr>"
+        f"<tr><td>{escape(_ts(r['started_at']))}</td><td>{escape(r['provider'])}</td>"
+        f"<td>{_status_badge(r['status'])}</td>"
+        f"<td><code>{escape(json.dumps(r['counts']) if r['counts'] else '{}')}</code></td>"
+        f"<td>{escape(r['error'] or '')}</td></tr>"
         for r in runs
-    ) or '<tr><td colspan="5" class="muted">No sync runs yet</td></tr>'
+    ) or '<tr><td colspan="5"><div class="empty">No sync runs yet.</div></td></tr>'
+    actions = (
+        '<a class="btn primary" href="/ui/add">Add accounts</a>'
+        '<a class="btn secondary" href="/ui/sync">Sync history</a>'
+    )
     body = f"""
-<div class="card"><strong>{len(accounts)}</strong> accounts, <strong>{len(connections)}</strong> connections,
-<strong>{len(store.list_accesses())}</strong> grants, <strong>{len(store.list_feeds())}</strong> feeds.</div>
-<h2>Connections</h2><table><tr><th>Institution</th><th>Provider</th><th>Status</th><th>Last sync</th></tr>{conn_rows}</table>
-<h2>Accounts</h2><table><tr><th>Name</th><th>Currency</th><th>Balance</th><th>Connection</th></tr>{account_rows}</table>
-<h2>Recent sync runs</h2><table><tr><th>Started</th><th>Provider</th><th>Status</th><th>Counts</th><th>Error</th></tr>{run_rows}</table>
+<div class="stats">
+  <div class="stat">
+    <div class="stat-label">Total balance</div><div class="stat-value">{_currency_totals(accounts)}</div>
+    <div class="stat-note">Across {len(accounts)} accounts</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Connections</div><div class="stat-value">{len(connections)}</div>
+    <div class="stat-note">{len(attention)} need attention</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Last successful sync</div><div class="stat-value small">{escape(last_sync)}</div>
+    <div class="stat-note">{len(runs)} recent runs</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Access and automation</div><div class="stat-value">{len(accesses)} grants</div>
+    <div class="stat-note">{len(feeds)} feeds configured</div>
+  </div>
+</div>
+<h2>Connections</h2>
+<table><thead><tr><th>Institution</th><th>Provider</th><th>Status</th><th>Last sync</th></tr></thead><tbody>{conn_rows}</tbody></table>
+<h2>Accounts</h2>
+{_accounts_table(accounts, connections)}
+<h2>Recent sync runs</h2>
+<table><thead><tr><th>Started</th><th>Provider</th><th>Status</th><th>Counts</th><th>Error</th></tr></thead><tbody>{run_rows}</tbody></table>
 """
-    return _page(request, "Dashboard", body)
+    return _page(request, "Overview", body, actions=actions)
+
+
+@router.get("/accounts", response_class=HTMLResponse)
+def accounts_page(request: Request) -> Response:
+    if not _session_ok(request):
+        return _login_redirect(request)
+    store = _store(request)
+    accounts = store.list_accounts()
+    connections = store.list_connections()
+    actions = '<a class="btn primary" href="/ui/add">Add accounts</a>'
+    body = f"""
+<div class="card">
+<div class="stat-label">Total balance</div><div class="stat-value">{_currency_totals(accounts)}</div>
+<div class="stat-note">{len(accounts)} accounts visible through {len(connections)} connections</div>
+</div>
+{_accounts_table(accounts, connections)}
+"""
+    return _page(request, "Accounts", body, actions=actions)
+
+
+@router.get("/add", response_class=HTMLResponse)
+def add_accounts_page(request: Request) -> Response:
+    if not _session_ok(request):
+        return _login_redirect(request)
+    settings = _settings(request)
+    store = _store(request)
+    configured = bool(settings.plaid_client_id and settings.plaid_secret)
+    plaid_status = _badge("Configured" if configured else "Setup needed", "good" if configured else "warn")
+    sources = store.list_simplefin_sources()
+    source_status = _badge(f"{len(sources)} source{'s' if len(sources) != 1 else ''}", "good" if sources else "neutral")
+    body = f"""
+<p class="lede">New accounts arrive through a provider connection or a local snapshot. Pick the path that matches the bank or server you want to connect.</p>
+<div class="option-grid">
+  <section class="card option-card">
+    <div class="option-icon">{_icon("plaid")}</div>
+    <h2>Plaid</h2>
+    <p>Connect chequing, savings, and credit card accounts from US and Canadian institutions through Plaid Link.</p>
+    <p>{plaid_status}</p>
+    <a class="btn primary" href="/ui/plaid">Open Plaid</a>
+  </section>
+  <section class="card option-card">
+    <div class="option-icon">{_icon("sources")}</div>
+    <h2>SimpleFIN source</h2>
+    <p>Chain BankSync, SimpleFIN Bridge, or another OpenBankSync server and inherit its accounts and transactions.</p>
+    <p>{source_status}</p>
+    <a class="btn secondary" href="/ui/sources">Manage SimpleFIN sources</a>
+  </section>
+</div>
+<section class="card">
+  <h2>Import a JSON snapshot</h2>
+  <p>Advanced: paste a SimpleFIN-shaped Account Set when you want to load accounts from a file.</p>
+  <form method="post" action="/ui/import">
+    <label for="snapshot-json">Account Set JSON</label>
+    <textarea id="snapshot-json" name="snapshot" placeholder='{{"connections": [], "accounts": []}}'></textarea>
+    <button type="submit">Import snapshot</button>
+  </form>
+</section>
+"""
+    return _page(request, "Add accounts", body)
+
+
+@router.post("/import")
+async def import_snapshot(request: Request) -> Response:
+    if not _session_ok(request):
+        return _login_redirect(request)
+    form = await _form(request)
+    raw = _one(form, "snapshot")
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("accounts"), list):
+            raise ValueError("snapshot must be a JSON object with an accounts list")
+    except ValueError as exc:
+        return _redirect("/ui/add?error=" + quote(f"Invalid snapshot: {exc}"))
+    counts = _store(request).upsert_snapshot(data, provider="file")
+    return _redirect(
+        "/ui/accounts?notice="
+        + quote(f"Imported snapshot: {counts['accounts']} accounts, {counts['transactions']} transactions")
+    )
 
 
 # ---------------------------------------------------------------------- grants
@@ -215,16 +461,17 @@ def grants_page(request: Request) -> Response:
         actions = ""
         if not access["revoked_at"]:
             actions = (
-                f'<form class="inline" method="post" action="/ui/grants/{escape(access["id"])}/rotate">'
-                f'<button type="submit">Rotate</button></form> '
+                f'<div class="row-actions"><form class="inline" method="post" action="/ui/grants/{escape(access["id"])}/rotate">'
+                f'<button type="submit" class="secondary small">Rotate</button></form>'
                 f'<form class="inline" method="post" action="/ui/grants/{escape(access["id"])}/revoke">'
-                f'<button type="submit">Revoke</button></form>'
+                f'<button type="submit" class="danger small">Revoke</button></form></div>'
             )
         rows.append(
-            f"<tr><td>{escape(access['id'])}</td><td>{escape(access['label'] or '')}</td>"
-            f"<td>{escape(scope)}</td><td>{escape(status)}</td><td>{escape(_ts(access['created_at']))}</td><td>{actions}</td></tr>"
+            f"<tr><td><code>{escape(access['id'])}</code></td><td><strong>{escape(access['label'] or '')}</strong></td>"
+            f"<td>{escape(scope)}</td><td>{_badge(status, 'neutral' if access['revoked_at'] else 'good')}</td>"
+            f"<td>{escape(_ts(access['created_at']))}</td><td>{actions}</td></tr>"
         )
-    table = "".join(rows) or '<tr><td colspan="6" class="muted">No grants yet</td></tr>'
+    table = "".join(rows) or '<tr><td colspan="6"><div class="empty">No grants yet</div></td></tr>'
     checks = "".join(
         f'<label><input type="checkbox" name="account" value="{escape(a["id"])}"> {escape(a["name"])} '
         f"({escape(a['currency'])} {escape(str(a['balance']))})</label>"
@@ -233,11 +480,11 @@ def grants_page(request: Request) -> Response:
     body = f"""
 <h2>Create a grant</h2>
 <div class="card"><form method="post" action="/ui/grants/create">
-<label>Label</label><input type="text" name="label" placeholder="Sure">
+<label for="grant-label">Label</label><input id="grant-label" type="text" name="label" placeholder="Sure">
 <p class="muted">Leave every account unchecked to grant access to all accounts (including future ones).</p>
-{checks}
+<div class="check-grid">{checks}</div>
 <p><button type="submit">Create setup token</button></p></form></div>
-<h2>Grants</h2><table><tr><th>ID</th><th>Label</th><th>Scope</th><th>Status</th><th>Created</th><th>Actions</th></tr>{table}</table>
+<h2>Grants</h2><table><thead><tr><th>ID</th><th>Label</th><th>Scope</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{table}</tbody></table>
 """
     return _page(request, "Grants", body)
 
@@ -293,7 +540,7 @@ def connections_page(request: Request) -> Response:
     rows = []
     for conn in connections:
         hint = ""
-        if conn["status"] == "requires_reauth":
+        if conn["status"] != "good":
             if conn["provider"] == "plaid":
                 hint = '<a href="/ui/plaid">Reconnect with Plaid</a>'
             elif conn["provider"] == "simplefin":
@@ -301,33 +548,39 @@ def connections_page(request: Request) -> Response:
             else:
                 hint = "Re-import or reconnect this source"
         rows.append(
-            f"<tr><td>{escape(conn['name'])}</td><td>{escape(conn['provider'])}</td>"
-            f"<td>{escape(conn['status'])}</td><td>{escape(_ts(conn.get('last_sync_at')))}</td><td>{hint}</td></tr>"
+            f"<tr><td><strong>{escape(conn['name'])}</strong></td><td>{escape(conn['provider'])}</td>"
+            f"<td>{_status_badge(conn['status'])}</td><td>{escape(_ts(conn.get('last_sync_at')))}</td><td>{hint}</td></tr>"
         )
-    table = "".join(rows) or '<tr><td colspan="5" class="muted">No connections yet</td></tr>'
+    table = "".join(rows) or '<tr><td colspan="5"><div class="empty">No connections yet. <a href="/ui/add">Add an account source</a>.</div></td></tr>'
     plaid_ready = bool(settings.plaid_client_id and settings.plaid_secret)
     sync_buttons = ""
     if store.list_plaid_items():
-        sync_buttons += '<form class="inline" method="post" action="/ui/sync/plaid"><button>Sync Plaid now</button></form> '
+        sync_buttons += '<form class="inline" method="post" action="/ui/sync/plaid"><button type="submit" class="secondary">Sync Plaid now</button></form>'
     if store.list_simplefin_sources():
-        sync_buttons += '<form class="inline" method="post" action="/ui/sync/simplefin"><button>Sync SimpleFIN now</button></form> '
+        sync_buttons += '<form class="inline" method="post" action="/ui/sync/simplefin"><button type="submit" class="secondary">Sync SimpleFIN now</button></form>'
     sources = store.list_simplefin_sources()
     source_rows = "".join(
-        f"<tr><td>{s['id']}</td><td>{escape(s['label'] or '')}</td>"
+        f"<tr><td>{s['id']}</td><td><strong>{escape(s['label'] or '')}</strong></td>"
         f"<td>{escape(s['access_url'].split('@')[-1])}</td>"
-        f'<td><a href="/ui/sources?edit={s["id"]}">Update URL</a></td></tr>'
+        f'<td><a class="btn ghost small" href="/ui/sources?edit={s["id"]}">Update URL</a></td></tr>'
         for s in sources
-    ) or '<tr><td colspan="4" class="muted">No SimpleFIN sources</td></tr>'
+    ) or '<tr><td colspan="4"><div class="empty">No SimpleFIN sources</div></td></tr>'
+    toolbar = f'<div class="toolbar">{sync_buttons}</div>' if sync_buttons else ""
+    actions = '<a class="btn primary" href="/ui/add">Add accounts</a>'
     body = f"""
-<p>{sync_buttons}</p>
-<p><a href="/ui/plaid">Plaid connection</a> ({'configured' if plaid_ready else 'not configured'}) -
-<a href="/ui/sources">SimpleFIN sources</a></p>
+{toolbar}
+<div class="card option-card">
+  <div class="option-icon">{_icon("connections")}</div>
+  <h2>Account sources</h2>
+  <p>Plaid: <a href="/ui/plaid">Plaid connection</a> ({'configured' if plaid_ready else 'not configured'})</p>
+  <p>SimpleFIN chaining: <a href="/ui/sources">SimpleFIN sources</a></p>
+</div>
 <h2>Connections</h2>
-<table><tr><th>Institution</th><th>Provider</th><th>Status</th><th>Last sync</th><th>Reconnect</th></tr>{table}</table>
+<table><thead><tr><th>Institution</th><th>Provider</th><th>Status</th><th>Last sync</th><th>Reconnect</th></tr></thead><tbody>{table}</tbody></table>
 <h2>SimpleFIN sources</h2>
-<table><tr><th>ID</th><th>Label</th><th>Host</th><th></th></tr>{source_rows}</table>
+<table><thead><tr><th>ID</th><th>Label</th><th>Host</th><th></th></tr></thead><tbody>{source_rows}</tbody></table>
 """
-    return _page(request, "Connections", body)
+    return _page(request, "Connections", body, actions=actions)
 
 
 @router.post("/sync/{provider}")
@@ -356,25 +609,35 @@ def plaid_page(request: Request) -> Response:
     items = store.list_plaid_items()
     reconnect_id = request.query_params.get("reconnect") or ""
     rows = "".join(
-        f"<tr><td>{escape(i['item_id'])}</td><td>{escape(i['institution_name'] or '')}</td>"
-        f"<td>{escape(i['status'])}</td><td>{escape(i['error_code'] or '')}</td>"
-        f'<td><a href="/ui/plaid?reconnect={escape(i["item_id"])}">Reconnect</a> '
+        f"<tr><td><code>{escape(i['item_id'])}</code></td><td><strong>{escape(i['institution_name'] or '')}</strong></td>"
+        f"<td>{_status_badge(i['status'])}</td><td>{escape(i['error_code'] or '')}</td>"
+        f'<td><div class="row-actions"><a class="btn ghost small" href="/ui/plaid?reconnect={escape(i["item_id"])}">Reconnect</a>'
         f'<form class="inline" method="post" action="/ui/plaid/remove/{escape(i["item_id"])}">'
-        f'<button type="submit">Remove</button></form></td></tr>'
+        f'<button type="submit" class="danger small">Remove</button></form></div></td></tr>'
         for i in items
-    ) or '<tr><td colspan="5" class="muted">No Plaid items yet</td></tr>'
+    ) or '<tr><td colspan="5"><div class="empty">No Plaid items yet</div></td></tr>'
     configured = bool(settings.plaid_client_id and settings.plaid_secret)
+    actions = '<a class="btn secondary" href="/ui/add">Back to Add accounts</a>'
     if not configured:
         body = f"""
-<div class="card"><p>Plaid is not configured. Set <code>PLAID_CLIENT_ID</code>, <code>PLAID_SECRET</code> and
-<code>PLAID_ENV</code> (sandbox/development/production) in the server environment and restart.</p></div>
-<h2>Plaid items</h2><table><tr><th>Item</th><th>Institution</th><th>Status</th><th>Error</th><th></th></tr>{rows}</table>
+<div class="card">
+  <div class="toolbar">{_badge("Setup needed", "warn")}</div>
+  <h2>Connect Plaid</h2>
+  <p>Plaid is not configured. Set <code>PLAID_CLIENT_ID</code>, <code>PLAID_SECRET</code> and
+  <code>PLAID_ENV</code> (sandbox/development/production) in the server environment and restart.</p>
+</div>
+<h2>Plaid items</h2><table><thead><tr><th>Item</th><th>Institution</th><th>Status</th><th>Error</th><th></th></tr></thead><tbody>{rows}</tbody></table>
 """
-        return _page(request, "Plaid", body)
+        return _page(request, "Plaid", body, actions=actions)
     mode_attr = f' data-item="{escape(reconnect_id)}"' if reconnect_id else ""
     script = f"""
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
-<div class="card"><button id="plaid-link" type="button"{mode_attr}>{"Reconnect item" if reconnect_id else "Connect a bank with Plaid"}</button></div>
+<div class="card">
+  <div class="toolbar">{_badge("Configured", "good")}</div>
+  <h2>Connect a bank</h2>
+  <p>Use Plaid Link to connect a US or Canadian institution. After linking, sync Plaid to pull balances and transactions.</p>
+  <button id="plaid-link" class="primary" type="button"{mode_attr}>{"Reconnect item" if reconnect_id else "Connect a bank with Plaid"}</button>
+</div>
 <script>
 document.getElementById('plaid-link').onclick = async () => {{
   const item = document.getElementById('plaid-link').dataset.item || '';
@@ -396,17 +659,18 @@ document.getElementById('plaid-link').onclick = async () => {{
 </script>
 """
     body = f"""
-<p>Plaid environment: <code>{escape(settings.plaid_env)}</code>. After connecting, run
-<button form="sync-form" type="submit">Sync Plaid now</button> on the connections page.</p>
-<form id="sync-form" method="post" action="/ui/sync/plaid"></form>
-<h2>Plaid items</h2><table><tr><th>Item</th><th>Institution</th><th>Status</th><th>Error</th><th></th></tr>{rows}</table>
-<div class="card"><h3>Headless exchange</h3>
+<div class="toolbar">
+  <span class="muted">Plaid environment: <code>{escape(settings.plaid_env)}</code></span>
+  <form id="sync-form" method="post" action="/ui/sync/plaid"><button type="submit" class="secondary">Sync Plaid now</button></form>
+</div>
+<h2>Plaid items</h2><table><thead><tr><th>Item</th><th>Institution</th><th>Status</th><th>Error</th><th></th></tr></thead><tbody>{rows}</tbody></table>
+<details class="card"><summary>Headless exchange</summary>
 <form method="post" action="/ui/plaid/exchange">
 <label>Public token</label><input type="text" name="public_token">
 <label>Institution name (optional)</label><input type="text" name="institution_name">
-<button type="submit">Exchange</button></form></div>
+<button type="submit">Exchange</button></form></details>
 """
-    return _page(request, "Plaid", body, script)
+    return _page(request, "Plaid", body, script, actions=actions)
 
 
 def _plaid_provider(request: Request) -> PlaidProvider:
@@ -469,34 +733,36 @@ def sources_page(request: Request) -> Response:
     edit_id = request.query_params.get("edit") or ""
     sources = store.list_simplefin_sources()
     rows = "".join(
-        f"<tr><td>{s['id']}</td><td>{escape(s['label'] or '')}</td>"
+        f"<tr><td>{s['id']}</td><td><strong>{escape(s['label'] or '')}</strong></td>"
         f"<td>{escape(s['access_url'].split('@')[-1])}</td>"
-        f'<td><form class="inline" method="post" action="/ui/sources/{s["id"]}/delete"><button>Delete</button></form></td></tr>'
+        f'<td><div class="row-actions"><a class="btn ghost small" href="/ui/sources?edit={s["id"]}">Update</a>'
+        f'<form class="inline" method="post" action="/ui/sources/{s["id"]}/delete"><button type="submit" class="danger small">Delete</button></form></div></td></tr>'
         for s in sources
-    ) or '<tr><td colspan="4" class="muted">No sources yet</td></tr>'
+    ) or '<tr><td colspan="4"><div class="empty">No sources yet</div></td></tr>'
     edit_source = next((s for s in sources if str(s["id"]) == edit_id), None)
     if edit_source:
         edit_block = f"""
-<div class="card"><h3>Update source {edit_source['id']} (reconnect)</h3>
+<div class="card"><h2>Update source {edit_source['id']} (reconnect)</h2>
 <p class="muted">Paste a fresh SimpleFIN Access URL from the upstream provider after re-authenticating.</p>
 <form method="post" action="/ui/sources/{edit_source['id']}/update">
-<label>Access URL</label><input type="text" name="access_url" value="{escape(edit_source['access_url'])}">
-<label>Label</label><input type="text" name="label" value="{escape(edit_source['label'] or '')}">
+<label for="source-url">Access URL</label><input id="source-url" type="password" name="access_url" value="{escape(edit_source['access_url'])}" autocomplete="off">
+<label for="source-label">Label</label><input id="source-label" type="text" name="label" value="{escape(edit_source['label'] or '')}">
 <button type="submit">Update</button></form></div>
 """
     else:
         edit_block = ""
+    actions = '<a class="btn secondary" href="/ui/add">Back to Add accounts</a>'
     body = f"""
-<p>Add another SimpleFIN server (SimpleFIN Bridge, BankSync, or another OpenBankSync) to chain its accounts into this bridge.</p>
-<div class="card"><h3>Add SimpleFIN source</h3>
+<p class="lede">Add another SimpleFIN server (SimpleFIN Bridge, BankSync, or another OpenBankSync) to chain its accounts into this bridge.</p>
+<div class="card"><h2>Add SimpleFIN source</h2>
 <form method="post" action="/ui/sources/add">
-<label>Label</label><input type="text" name="label" placeholder="BankSync">
-<label>Access URL</label><input type="text" name="access_url" placeholder="https://id:secret@host/simplefin">
+<label for="new-source-label">Label</label><input id="new-source-label" type="text" name="label" placeholder="BankSync">
+<label for="new-source-url">Access URL</label><input id="new-source-url" type="text" name="access_url" placeholder="https://id:secret@host/simplefin" autocomplete="off">
 <button type="submit">Add source</button></form></div>
 {edit_block}
-<h2>Sources</h2><table><tr><th>ID</th><th>Label</th><th>Host</th><th></th></tr>{rows}</table>
+<h2>Sources</h2><table><thead><tr><th>ID</th><th>Label</th><th>Host</th><th></th></tr></thead><tbody>{rows}</tbody></table>
 """
-    return _page(request, "SimpleFIN sources", body)
+    return _page(request, "SimpleFIN sources", body, actions=actions)
 
 
 @router.post("/sources/add")
@@ -559,14 +825,19 @@ def transactions_page(request: Request) -> Response:
         for a in accounts
     )
     body = f"""
-<form method="get" action="/ui/transactions">
-<label>Account</label><select name="account"><option value="">All accounts</option>{options}</select>
-<label>Search</label><input type="text" name="q" value="{escape(request.query_params.get('q') or '')}">
-<label>Category</label><input type="text" name="category" value="{escape(request.query_params.get('category') or '')}">
-<label><input type="checkbox" name="pending" value="1" {'checked' if request.query_params.get('pending') else ''}> include pending</label>
-<label><input type="checkbox" name="excluded" value="1" {'checked' if request.query_params.get('excluded') else ''}> include excluded</label>
-<button type="submit">Filter</button></form>
-<table><tr><th>Date</th><th>Account</th><th>Amount</th><th>Payee</th><th>Description</th><th>Category</th><th>Tags</th><th>Pending</th></tr>{table_rows}</table>
+<div class="card"><h2>Filters</h2>
+<form method="get" action="/ui/transactions" class="form-grid">
+<div><label for="tx-account">Account</label><select id="tx-account" name="account"><option value="">All accounts</option>{options}</select></div>
+<div><label for="tx-search">Search</label><input id="tx-search" type="text" name="q" value="{escape(request.query_params.get('q') or '')}" placeholder="Payee or description"></div>
+<div><label for="tx-category">Category</label><input id="tx-category" type="text" name="category" value="{escape(request.query_params.get('category') or '')}"></div>
+<div class="full"><div class="check-grid">
+<label><input type="checkbox" name="pending" value="1" {'checked' if request.query_params.get('pending') else ''}> Include pending</label>
+<label><input type="checkbox" name="excluded" value="1" {'checked' if request.query_params.get('excluded') else ''}> Include excluded</label>
+</div><button type="submit">Apply filters</button></div>
+</form></div>
+<table>
+<thead><tr><th>Date</th><th>Account</th><th class="amount">Amount</th><th>Payee</th><th>Description</th><th>Category</th><th>Tags</th><th>Pending</th></tr></thead>
+<tbody>{table_rows}</tbody></table>
 """
     return _page(request, "Transactions", body)
 
@@ -585,18 +856,18 @@ def feeds_page(request: Request) -> Response:
             f"<tr><td>{escape(feed['id'])}</td><td>{escape(feed['name'])}</td><td>{escape(feed['destination'])}</td>"
             f"<td>{escape(json.dumps(feed['config']))}</td><td>{escape(str(feed['schedule_minutes'] or 'manual'))}</td>"
             f"<td>{escape(_ts(feed['last_run_at']))}</td>"
-            f'<td><form class="inline" method="post" action="/ui/feeds/{escape(feed["id"])}/run">'
-            f'<button>Run</button></form> '
+            f'<td><div class="row-actions"><form class="inline" method="post" action="/ui/feeds/{escape(feed["id"])}/run">'
+            f'<button type="submit" class="secondary small">Run</button></form>'
             f'<form class="inline" method="post" action="/ui/feeds/{escape(feed["id"])}/delete">'
-            f'<button>Delete</button></form></td></tr>'
+            f'<button type="submit" class="danger small">Delete</button></form></div></td></tr>'
         )
-    table = "".join(rows) or '<tr><td colspan="7" class="muted">No feeds yet</td></tr>'
+    table = "".join(rows) or '<tr><td colspan="7"><div class="empty">No feeds yet</div></td></tr>'
     runs = store.list_feed_runs(limit=20)
     run_rows = "".join(
-        f"<tr><td>{escape(_ts(r['started_at']))}</td><td>{escape(r['feed_id'])}</td><td>{escape(r['status'])}</td>"
+        f"<tr><td>{escape(_ts(r['started_at']))}</td><td>{escape(r['feed_id'])}</td><td>{_status_badge(r['status'])}</td>"
         f"<td>{r['rows']}</td><td>{escape(r['error'] or '')}</td></tr>"
         for r in runs
-    ) or '<tr><td colspan="5" class="muted">No feed runs yet</td></tr>'
+    ) or '<tr><td colspan="5"><div class="empty">No feed runs yet</div></td></tr>'
     checks = "".join(
         f'<label><input type="checkbox" name="account" value="{escape(a["id"])}"> {escape(a["name"])}</label>'
         for a in accounts
@@ -605,18 +876,18 @@ def feeds_page(request: Request) -> Response:
     body = f"""
 <p class="muted">Feeds export transactions to a file (csv/jsonl) or webhook. Leave accounts unchecked to include all accounts.
 Schedule is in minutes (empty = manual). Field map is optional JSON: {{"out_column": "source_field"}}.</p>
-<div class="card"><h3>Create feed</h3><form method="post" action="/ui/feeds/create">
+<div class="card"><h2>Create feed</h2><form method="post" action="/ui/feeds/create">
 <label>Name</label><input type="text" name="name" required>
 <label>Destination</label><select name="destination">{dest_options}</select>
 <label>File path (csv/jsonl)</label><input type="text" name="path" placeholder="/data/export.csv">
 <label>Webhook URL</label><input type="text" name="url" placeholder="https://example.com/hook">
-<label>Webhook secret (optional)</label><input type="text" name="secret">
+<label>Webhook secret (optional)</label><input type="password" name="secret" autocomplete="off">
 <label>Schedule minutes (optional)</label><input type="number" name="schedule_minutes" min="1">
 <label>Field map JSON (optional)</label><textarea name="field_map"></textarea>
-{checks}
+<div class="check-grid">{checks}</div>
 <p><button type="submit">Create feed</button></p></form></div>
-<h2>Feeds</h2><table><tr><th>ID</th><th>Name</th><th>Destination</th><th>Config</th><th>Schedule</th><th>Last run</th><th></th></tr>{table}</table>
-<h2>Recent feed runs</h2><table><tr><th>Started</th><th>Feed</th><th>Status</th><th>Rows</th><th>Error</th></tr>{run_rows}</table>
+<h2>Feeds</h2><table><thead><tr><th>ID</th><th>Name</th><th>Destination</th><th>Config</th><th>Schedule</th><th>Last run</th><th></th></tr></thead><tbody>{table}</tbody></table>
+<h2>Recent feed runs</h2><table><thead><tr><th>Started</th><th>Feed</th><th>Status</th><th>Rows</th><th>Error</th></tr></thead><tbody>{run_rows}</tbody></table>
 """
     return _page(request, "Feeds", body)
 
@@ -687,23 +958,23 @@ def rules_page(request: Request) -> Response:
     store = _store(request)
     rules = store.list_rules()
     rows = "".join(
-        f"<tr><td>{r['id']}</td><td>{r['priority']}</td><td>{escape(r['name'])}</td>"
+        f"<tr><td>{r['id']}</td><td>{r['priority']}</td><td><strong>{escape(r['name'])}</strong></td>"
         f"<td><code>{escape(json.dumps(r['match']))}</code></td><td><code>{escape(json.dumps(r['actions']))}</code></td>"
-        f"<td>{'on' if r['enabled'] else 'off'}</td>"
-        f'<td><form class="inline" method="post" action="/ui/rules/{r["id"]}/delete"><button>Delete</button></form></td></tr>'
+        f"<td>{_badge('on' if r['enabled'] else 'off', 'good' if r['enabled'] else 'neutral')}</td>"
+        f'<td><form class="inline" method="post" action="/ui/rules/{r["id"]}/delete"><button type="submit" class="danger small">Delete</button></form></td></tr>'
         for r in rules
-    ) or '<tr><td colspan="7" class="muted">No rules yet</td></tr>'
+    ) or '<tr><td colspan="7"><div class="empty">No rules yet</div></td></tr>'
     body = f"""
 <p class="muted">Match keys: account_id, description_contains, description_regex, payee_contains, amount_min, amount_max, pending.
 Action keys: set_payee, set_memo, set_category, add_tags (list), exclude (bool).</p>
-<form class="inline" method="post" action="/ui/enrich"><button type="submit">Run enrichments now</button></form>
-<div class="card"><h3>Create rule</h3><form method="post" action="/ui/rules/create">
+<form class="inline" method="post" action="/ui/enrich"><button type="submit" class="secondary">Run enrichments now</button></form>
+<div class="card"><h2>Create rule</h2><form method="post" action="/ui/rules/create">
 <label>Name</label><input type="text" name="name" required>
 <label>Priority (lower runs first)</label><input type="number" name="priority" value="100">
 <label>Match (JSON)</label><textarea name="match">{{"description_contains": "COFFEE"}}</textarea>
 <label>Actions (JSON)</label><textarea name="actions">{{"set_category": "Coffee", "add_tags": ["food"]}}</textarea>
 <button type="submit">Create rule</button></form></div>
-<h2>Rules</h2><table><tr><th>ID</th><th>Priority</th><th>Name</th><th>Match</th><th>Actions</th><th>Enabled</th><th></th></tr>{rows}</table>
+<h2>Rules</h2><table><thead><tr><th>ID</th><th>Priority</th><th>Name</th><th>Match</th><th>Actions</th><th>Enabled</th><th></th></tr></thead><tbody>{rows}</tbody></table>
 """
     return _page(request, "Rules", body)
 
@@ -755,27 +1026,29 @@ def webhooks_page(request: Request) -> Response:
     store = _store(request)
     hooks = store.list_webhooks()
     rows = "".join(
-        f"<tr><td>{escape(h['id'])}</td><td>{escape(h['name'])}</td><td>{escape(h['url'])}</td>"
-        f"<td>{escape(', '.join(h['events']) or 'all events')}</td><td>{'on' if h['enabled'] else 'off'}</td>"
-        f'<td><form class="inline" method="post" action="/ui/webhooks/{h["id"]}/delete"><button>Delete</button></form></td></tr>'
+        f"<tr><td>{escape(h['id'])}</td><td><strong>{escape(h['name'])}</strong></td><td>{escape(h['url'])}</td>"
+        f"<td>{escape(', '.join(h['events']) or 'all events')}</td><td>{_badge('on' if h['enabled'] else 'off', 'good' if h['enabled'] else 'neutral')}</td>"
+        f'<td><form class="inline" method="post" action="/ui/webhooks/{h["id"]}/delete"><button type="submit" class="danger small">Delete</button></form></td></tr>'
         for h in hooks
-    ) or '<tr><td colspan="6" class="muted">No webhooks yet</td></tr>'
+    ) or '<tr><td colspan="6"><div class="empty">No webhooks yet</div></td></tr>'
     deliveries = store.list_webhook_deliveries(limit=20)
     delivery_rows = "".join(
         f"<tr><td>{escape(_ts(d['attempted_at']))}</td><td>{escape(d['webhook_id'])}</td><td>{escape(d['event'])}</td>"
-        f"<td>{escape(str(d['status_code']))}</td><td>{'ok' if d['ok'] else 'failed'}</td><td>{escape(d['error'] or '')}</td></tr>"
+        f"<td>{escape(str(d['status_code']))}</td><td>{_badge('ok' if d['ok'] else 'failed', 'good' if d['ok'] else 'danger')}</td><td>{escape(d['error'] or '')}</td></tr>"
         for d in deliveries
-    ) or '<tr><td colspan="6" class="muted">No deliveries yet</td></tr>'
+    ) or '<tr><td colspan="6"><div class="empty">No deliveries yet</div></td></tr>'
     body = f"""
 <p class="muted">Events: sync.completed, sync.failed, feed.completed. Leave events empty to receive every event.</p>
-<div class="card"><h3>Add webhook</h3><form method="post" action="/ui/webhooks/create">
+<div class="card"><h2>Add webhook</h2><form method="post" action="/ui/webhooks/create">
 <label>Name</label><input type="text" name="name" required>
 <label>URL</label><input type="text" name="url" required>
-<label>Signing secret (optional)</label><input type="text" name="secret">
+<label>Signing secret (optional)</label><input type="password" name="secret" autocomplete="off">
 <label>Events (comma separated)</label><input type="text" name="events" placeholder="sync.completed, feed.completed">
 <button type="submit">Add webhook</button></form></div>
-<h2>Webhooks</h2><table><tr><th>ID</th><th>Name</th><th>URL</th><th>Events</th><th>Enabled</th><th></th></tr>{rows}</table>
-<h2>Recent deliveries</h2><table><tr><th>Attempted</th><th>Webhook</th><th>Event</th><th>Status</th><th>Result</th><th>Error</th></tr>{delivery_rows}</table>
+<h2>Webhooks</h2>
+<table><thead><tr><th>ID</th><th>Name</th><th>URL</th><th>Events</th><th>Enabled</th><th></th></tr></thead><tbody>{rows}</tbody></table>
+<h2>Recent deliveries</h2>
+<table><thead><tr><th>Attempted</th><th>Webhook</th><th>Event</th><th>Status</th><th>Result</th><th>Error</th></tr></thead><tbody>{delivery_rows}</tbody></table>
 """
     return _page(request, "Webhooks", body)
 
@@ -814,7 +1087,7 @@ def keys_page(request: Request) -> Response:
             action = ""
         else:
             kid = escape(key["id"])
-            action = f'<form class="inline" method="post" action="/ui/keys/{kid}/revoke"><button>Revoke</button></form>'
+            action = f'<form class="inline" method="post" action="/ui/keys/{kid}/revoke"><button type="submit" class="danger small">Revoke</button></form>'
         rows_list.append(
             f"<tr><td>{escape(key['id'])}</td><td>{escape(key['label'] or '')}</td>"
             f"<td>{escape(', '.join(key['scopes']))}</td><td>{escape(_ts(key['created_at']))}</td>"
@@ -870,9 +1143,13 @@ def sync_history(request: Request) -> Response:
     runs = _store(request).list_sync_runs(limit=100)
     rows = "".join(
         f"<tr><td>{r['id']}</td><td>{escape(_ts(r['started_at']))}</td><td>{escape(_ts(r['finished_at']))}</td>"
-        f"<td>{escape(r['provider'])}</td><td>{escape(r['status'])}</td>"
-        f"<td>{escape(json.dumps(r['counts']) if r['counts'] else '')}</td><td>{escape(r['error'] or '')}</td></tr>"
+        f"<td>{escape(r['provider'])}</td><td>{_status_badge(r['status'])}</td>"
+        f"<td><code>{escape(json.dumps(r['counts']) if r['counts'] else '')}</code></td><td>{escape(r['error'] or '')}</td></tr>"
         for r in runs
-    ) or '<tr><td colspan="7" class="muted">No sync runs yet</td></tr>'
-    body = f"<h2>Sync history</h2><table><tr><th>ID</th><th>Started</th><th>Finished</th><th>Provider</th><th>Status</th><th>Counts</th><th>Error</th></tr>{rows}</table>"
+    ) or '<tr><td colspan="7"><div class="empty">No sync runs yet</div></td></tr>'
+    body = f"""
+<h2>Sync history</h2>
+<table><thead><tr><th>ID</th><th>Started</th><th>Finished</th><th>Provider</th><th>Status</th><th>Counts</th><th>Error</th></tr></thead>
+<tbody>{rows}</tbody></table>
+"""
     return _page(request, "Sync history", body)
