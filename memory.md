@@ -1,6 +1,6 @@
 # OpenBankSync project memory
 
-Status: 0.2.0 complete (all roadmap items) as of 2026-12-24.
+Status: 0.3.1 complete as of 2026-12-24 (redesigned UI + upstream error propagation).
 
 ## Done
 - Repo at /home/mg/projects/openbanksync, GitHub guberm/openbanksync.
@@ -13,12 +13,15 @@ Status: 0.2.0 complete (all roadmap items) as of 2026-12-24.
 - Webhooks: HMAC signed, event filters, delivery history; events sync.completed/sync.failed/feed.completed.
 - Scheduler: run_tick + background thread in app (OPENBANKSYNC_SCHEDULER=1) + CLI scheduler/tick.
 - Packaging: Dockerfile (non-root, healthcheck), docker-compose, GHCR publish workflow + release job on v* tags, CI workflow (pytest 3.11/3.12/3.13 + ruff on push to main).
-- Tests: 164 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints. README has a 100% coverage badge linked to CI.
+- Tests: 171 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints. README has a 100% coverage badge linked to CI.
 - Sure sync verified earlier against Sure's real Provider::Simplefin client on flex-backup.
-- Deployed on Legion: Docker Compose service at /home/mg/services/openbanksync (image ghcr.io/guberm/openbanksync:0.2.0), container `openbanksync`, tailnet URL http://100.93.213.108:8890, data volume `openbanksync-data`, admin password/secret in 0600 .env.
+- Deployed on Legion: Docker Compose service at /home/mg/services/openbanksync (image ghcr.io/guberm/openbanksync:0.3.1), container `openbanksync`, tailnet URL http://100.93.213.108:8890, data volume `openbanksync-data`, admin password/secret in 0600 .env.
+- Admin UI redesign (0.3.x): dark sidebar with grouped nav, light content, stat cards, badges, responsive mobile menu, design tokens in src/openbanksync/ui_assets.py. New `/ui/accounts`, `/ui/add` (Add accounts hub: Plaid, SimpleFIN source, JSON snapshot import), `/ui/import`; nav now directly exposes Plaid and SimpleFIN sources. ux-gate PASS at 1280x900 and 390x844 for overview, accounts, add, grants, connections, plaid, sources, transactions, feeds, rules, webhooks, keys, sync, and login.
 - Live instance connected to BankSync upstream via SimpleFIN chaining: 5 connections, 6 accounts, 90 transactions synced. MCP key stored at /home/mg/services/openbanksync/mcp_api_key (0600); Sure grant obs_a2023a6269e5 is claimed (sure_grant.json marked claimed). Verified UI login and all pages, SimpleFIN claim/accounts/one-time claim, remote MCP auth/tools/list_accounts, and feed export.
 - Sure production (sure.guber.me on flex-backup) switched to OpenBankSync on 2026-12-24: SimpleFIN item host now 100.93.213.108, six served accounts remapped to sfin1 ids, balances-only import ok, then full sync completed (last_synced_at 18:13:34Z); entries 7093 -> 7106 with no duplicate burst, 21 recent CIBC entries rekeyed to sfin1 external ids. Backups: /home/mg/simplefin-swap/sure-pre-openbanksync-20261224.dump.gz and openbanksync_swap_backup_20261224.json.
 - CIBC Smart Account linked in Sure on 2026-12-24 to a new Depository/checking account b8746df9-adf2-4b14-afa5-762dfb92bd46 (0.72 CAD, 3 entries, AccountProvider d7740434-506b-4212-8d52-fca00f8d1c24); Sure status now "10 accounts synced", existing CIBC account linked to CIBC MG untouched. Backup: sure-pre-smartlink-20261224.dump.gz.
+- Missing-account cleanup 2026-12-24: Tangerine connection in BankSync returns act.failed; OpenBankSync 0.3.1 now creates the Tangerine connection with status error and emits errlist/errors even without accounts, and Sure raw_payload now shows errlist act.failed. Tangerine SFA account_ids pre-mapped to sfin1_acct_135I8UwS4vy5OhMqqXA2hR and sfin1_acct_135I8UwOTZRhC9Hv5TqTUf so recovery is automatic. CIBC VISA CREDIT (7262) (only a 2024 opening balance) disabled in Sure. MBNA Amazon card remains active with recent Dec 14 activity but has no BankSync connection; needs BankSync reconnect or Plaid. Backup: sure-pre-stale-cleanup-20261224.dump.gz.
+- Plaid UI is present at /ui/plaid and under Add accounts, but Plaid credentials are not set on the deployment (no PLAID_* env), so the page shows Setup needed.
 
 ## Decisions
 - Python/FastAPI + SQLite, MCP SDK 2.x (MCPServer; tools are plain functions re-registered per server; structured_content field).
