@@ -15,6 +15,8 @@ Status: 0.2.0 complete (all roadmap items) as of 2026-12-24.
 - Packaging: Dockerfile (non-root, healthcheck), docker-compose, GHCR publish workflow + release job on v* tags, CI workflow (pytest 3.11/3.12/3.13 + ruff on push to main).
 - Tests: 164 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints. README has a 100% coverage badge linked to CI.
 - Sure sync verified earlier against Sure's real Provider::Simplefin client on flex-backup.
+- Deployed on Legion: Docker Compose service at /home/mg/services/openbanksync (image ghcr.io/guberm/openbanksync:0.2.0), container `openbanksync`, tailnet URL http://100.93.213.108:8890, data volume `openbanksync-data`, admin password/secret in 0600 .env.
+- Live instance connected to BankSync upstream via SimpleFIN chaining: 5 connections, 6 accounts, 90 transactions synced. MCP key stored at /home/mg/services/openbanksync/mcp_api_key (0600); ready unclaimed Sure grant stored at /home/mg/services/openbanksync/sure_grant.json (0600). Verified UI login and all pages, SimpleFIN claim/accounts/one-time claim, remote MCP auth/tools/list_accounts, and feed export.
 
 ## Decisions
 - Python/FastAPI + SQLite, MCP SDK 2.x (MCPServer; tools are plain functions re-registered per server; structured_content field).
