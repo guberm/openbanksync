@@ -23,6 +23,11 @@ class Settings:
     plaid_client_id: str = ""
     plaid_secret: str = ""
     plaid_env: str = "sandbox"
+    mx_client_id: str = ""
+    mx_api_key: str = ""
+    mx_env: str = "development"
+    mx_api_version: str = "v20260929"
+    mx_user_id: str = "openbanksync"
 
     @property
     def ui_locked(self) -> bool:
@@ -49,6 +54,11 @@ class Settings:
             plaid_client_id=os.environ.get("PLAID_CLIENT_ID", ""),
             plaid_secret=os.environ.get("PLAID_SECRET", ""),
             plaid_env=os.environ.get("PLAID_ENV", "sandbox"),
+            mx_client_id=os.environ.get("MX_CLIENT_ID", ""),
+            mx_api_key=os.environ.get("MX_API_KEY", ""),
+            mx_env=os.environ.get("MX_ENV", "development"),
+            mx_api_version=os.environ.get("MX_API_VERSION", "v20260929"),
+            mx_user_id=os.environ.get("MX_USER_ID", "openbanksync"),
         )
 
 

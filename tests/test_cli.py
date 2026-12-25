@@ -217,3 +217,20 @@ def test_plaid_cli_with_fake_provider(env_db, capsys, monkeypatch):
     assert "access_token" not in items[0]
     assert run_json(capsys, ["plaid", "search", "test"])[0]["name"] == "Test Bank"
     assert run_json(capsys, ["plaid", "remove", "item_1"])["removed"] is True
+
+
+def test_mx_cli_widget_url(env_db, capsys, monkeypatch):
+    class FakeClient:
+        env = "development"
+
+    class FakeMx:
+        def __init__(self):
+            self.client = FakeClient()
+
+        def widget_url(self, store):
+            store.set_setting("mx_user_guid", "USR-1")
+            return "https://widget.mx.test/connect"
+
+    monkeypatch.setattr(cli, "MxProvider", FakeMx)
+    result = run_json(capsys, ["mx", "widget-url"])
+    assert result == {"url": "https://widget.mx.test/connect", "env": "development"}

@@ -10,7 +10,7 @@ import time
 from .config import Settings
 from .enrich import run_enrichments
 from .feeds import run_feed
-from .providers import PlaidProvider, ProviderError
+from .providers import MxProvider, PlaidProvider, ProviderError
 from .scheduler import run_tick
 from .store import ALL_SCOPES, Store, make_setup_token
 from .sync import sync_all, sync_and_record, sync_provider
@@ -169,6 +169,13 @@ def cmd_plaid_search(args: argparse.Namespace) -> None:
     )
 
 
+# ------------------------------------------------------------------------- mx
+def cmd_mx_widget_url(_args: argparse.Namespace) -> None:
+    provider = MxProvider()
+    url = provider.widget_url(_store())
+    _print({"url": url, "env": provider.client.env})
+
+
 # -------------------------------------------------------------------- sources
 def cmd_source_add(args: argparse.Namespace) -> None:
     source_id = _store().add_simplefin_source(args.label, args.access_url)
@@ -309,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("sync", help="run a provider sync")
-    p.add_argument("--provider", default="file", help="file, plaid, simplefin or all")
+    p.add_argument("--provider", default="file", help="file, plaid, mx, simplefin or all")
     p.add_argument("--file", default=None)
     p.set_defaults(func=cmd_sync)
 
@@ -363,6 +370,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = plaid_sub.add_parser("search", help="search Plaid institutions")
     p.add_argument("query")
     p.set_defaults(func=cmd_plaid_search)
+
+    mx = sub.add_parser("mx", help="MX Connect Widget flow")
+    mx_sub = mx.add_subparsers(dest="mx_command", required=True)
+    mx_sub.add_parser("widget-url", help="create an MX Connect Widget URL").set_defaults(func=cmd_mx_widget_url)
 
     source = sub.add_parser("source", help="manage upstream SimpleFIN sources")
     source_sub = source.add_subparsers(dest="source_command", required=True)

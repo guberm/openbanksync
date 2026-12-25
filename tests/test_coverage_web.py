@@ -48,6 +48,8 @@ LOCKED_GETS = [
     "/ui/grants",
     "/ui/connections",
     "/ui/plaid",
+    "/ui/mx",
+    "/ui/mx/connect",
     "/ui/sources",
     "/ui/transactions",
     "/ui/feeds",

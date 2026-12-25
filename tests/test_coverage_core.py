@@ -50,6 +50,11 @@ def test_config_from_env_invalid_ints_and_defaults(monkeypatch, tmp_path):
         "PLAID_CLIENT_ID",
         "PLAID_SECRET",
         "PLAID_ENV",
+        "MX_CLIENT_ID",
+        "MX_API_KEY",
+        "MX_ENV",
+        "MX_API_VERSION",
+        "MX_USER_ID",
     ):
         monkeypatch.delenv(name, raising=False)
     defaults = Settings.from_env()
@@ -58,18 +63,31 @@ def test_config_from_env_invalid_ints_and_defaults(monkeypatch, tmp_path):
     assert defaults.feed_interval_seconds == 300
     assert defaults.scheduler_enabled is False
     assert defaults.ui_locked is False
+    assert defaults.mx_env == "development"
+    assert defaults.mx_api_version == "v20260929"
+    assert defaults.mx_user_id == "openbanksync"
 
     monkeypatch.setenv("OPENBANKSYNC_DB", str(tmp_path / "env.db"))
     monkeypatch.setenv("OPENBANKSYNC_PUBLIC_URL", "http://example.test/")
     monkeypatch.setenv("OPENBANKSYNC_SYNC_MINUTES", "bad")
     monkeypatch.setenv("OPENBANKSYNC_FEED_INTERVAL_SECONDS", "also-bad")
     monkeypatch.setenv("OPENBANKSYNC_SCHEDULER", "true")
+    monkeypatch.setenv("MX_CLIENT_ID", "cid")
+    monkeypatch.setenv("MX_API_KEY", "key")
+    monkeypatch.setenv("MX_ENV", "production")
+    monkeypatch.setenv("MX_API_VERSION", "v1")
+    monkeypatch.setenv("MX_USER_ID", "owner")
     configured = Settings.from_env()
     assert configured.database_path == tmp_path / "env.db"
     assert configured.public_base_url == "http://example.test"
     assert configured.sync_interval_minutes == 60
     assert configured.feed_interval_seconds == 300
     assert configured.scheduler_enabled is True
+    assert configured.mx_client_id == "cid"
+    assert configured.mx_api_key == "key"
+    assert configured.mx_env == "production"
+    assert configured.mx_api_version == "v1"
+    assert configured.mx_user_id == "owner"
 
 
 def test_main_module_entrypoint(monkeypatch):

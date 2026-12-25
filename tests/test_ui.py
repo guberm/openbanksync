@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from openbanksync import web
 from openbanksync.app import create_app
 from openbanksync.config import Settings
-from openbanksync.providers import PlaidError, ProviderError
+from openbanksync.providers import MxError, PlaidError, ProviderError
 
 from .conftest import SEED
 
@@ -29,6 +29,7 @@ PAGES = [
     "/ui/keys",
     "/ui/sync",
     "/ui/plaid",
+    "/ui/mx",
     "/ui/sources",
 ]
 
@@ -44,6 +45,72 @@ def token_from(html: str) -> str:
     match = re.search(r"Setup token</label><pre>([^<]+)</pre>", html)
     assert match, "setup token block not found"
     return match.group(1)
+
+
+def test_mx_ui_not_configured_and_connect_error(tmp_path):
+    app = make_app(tmp_path)
+    client = TestClient(app)
+    page = client.get("/ui/mx")
+    assert page.status_code == 200
+    assert "Setup needed" in page.text
+    assert "No MX connections yet" in page.text
+    assert "MX_CLIENT_ID" in page.text
+    connect = client.get("/ui/mx/connect", follow_redirects=False)
+    assert connect.status_code == 303
+    assert connect.headers["location"].startswith("/ui/mx?error=")
+    assert "not%20configured" in connect.headers["location"]
+
+
+def test_mx_ui_configured_flow_and_connections(tmp_path, monkeypatch):
+    app = make_app(
+        tmp_path,
+        mx_client_id="cid",
+        mx_api_key="key",
+        mx_env="production",
+    )
+    store = app.state.store
+    store.set_setting("mx_user_guid", "USR-1")
+    store.upsert_snapshot(
+        {"connections": [{"conn_id": "mx_MBR-1", "name": "MBNA", "status": "requires_reauth"}], "accounts": []},
+        provider="mx",
+    )
+    client = TestClient(app)
+    page = client.get("/ui/mx")
+    assert "Configured" in page.text
+    assert "production" in page.text
+    assert "Connect a bank with MX" in page.text
+    assert "MBNA" in page.text
+    assert "Sync MX now" in page.text
+
+    monkeypatch.setattr(web.MxProvider, "widget_url", lambda self, store: "https://widget.mx.test/connect")
+    connect = client.get("/ui/mx/connect", follow_redirects=False)
+    assert connect.status_code == 303
+    assert connect.headers["location"] == "https://widget.mx.test/connect"
+
+    def fail_widget(self, store):
+        raise MxError("mx down")
+
+    monkeypatch.setattr(web.MxProvider, "widget_url", fail_widget)
+    failed = client.get("/ui/mx/connect", follow_redirects=False)
+    assert failed.status_code == 303
+    assert "mx%20down" in failed.headers["location"]
+
+    conn = client.get("/ui/connections").text
+    assert "Reconnect with MX" in conn
+    assert "Sync MX now" in conn
+    assert "MX: <a href=\"/ui/mx\">MX connection</a> (configured)" in conn
+
+    monkeypatch.setattr(web, "sync_and_record", lambda store, provider: {"status": "ok", "synced": {"accounts": 0}})
+    synced = client.post("/ui/sync/mx", follow_redirects=False)
+    assert synced.status_code == 303
+    assert "notice=" in synced.headers["location"]
+
+
+def test_mx_card_configured_on_add_page(tmp_path):
+    app = make_app(tmp_path, mx_client_id="cid", mx_api_key="key")
+    text = TestClient(app).get("/ui/add").text
+    assert "Open MX" in text
+    assert "Configured" in text
 
 
 def test_pages_open_when_unlocked(tmp_path):
@@ -63,6 +130,7 @@ def test_add_accounts_and_import_snapshot(tmp_path):
     client = TestClient(app)
     add_page = client.get("/ui/add").text
     assert "Open Plaid" in add_page
+    assert "Open MX" in add_page
     assert "Manage SimpleFIN sources" in add_page
     assert "Import a JSON snapshot" in add_page
 

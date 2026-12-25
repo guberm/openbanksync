@@ -7,17 +7,18 @@ from typing import Any
 import httpx
 
 from .enrich import run_enrichments
-from .providers import FileProvider, PlaidProvider, Provider, SimpleFinProvider
+from .providers import FileProvider, MxProvider, PlaidProvider, Provider, SimpleFinProvider
 from .store import Store
 from .webhooks import deliver_event
 
 PROVIDERS: dict[str, type[Provider]] = {
     "file": FileProvider,
     "plaid": PlaidProvider,
+    "mx": MxProvider,
     "simplefin": SimpleFinProvider,
 }
 
-AUTO_PROVIDERS = ("plaid", "simplefin")
+AUTO_PROVIDERS = ("plaid", "mx", "simplefin")
 
 
 def get_provider(name: str, **kwargs: Any) -> Provider:
@@ -36,6 +37,8 @@ def provider_configured(store: Store, name: str) -> bool:
     """Whether a provider has something to sync."""
     if name == "plaid":
         return bool(store.list_plaid_items())
+    if name == "mx":
+        return bool(store.get_setting("mx_user_guid"))
     if name == "simplefin":
         return bool(store.list_simplefin_sources())
     if name == "file":
@@ -52,7 +55,7 @@ def sync_and_record(
     """Sync one provider, record the run, re-enrich and fire sync.completed webhooks."""
     run_id = store.start_sync_run(name)
     try:
-        if transport is not None and name in ("plaid", "simplefin"):
+        if transport is not None and name in ("plaid", "mx", "simplefin"):
             kwargs.setdefault("transport", transport)
         counts = get_provider(name, **kwargs).sync(store)
     except Exception as exc:

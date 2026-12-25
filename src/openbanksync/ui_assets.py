@@ -135,7 +135,7 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { display:
 .form-grid .full { grid-column: 1 / -1; }
 .field-hint { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.78rem; }
 details { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.55rem 0.75rem; margin: 0.75rem 0; background: var(--surface-soft); }
-summary { cursor: pointer; font-weight: 600; color: var(--ink-soft); }
+summary { cursor: pointer; font-weight: 600; color: var(--ink-soft); min-height: 24px; display: flex; align-items: center; }
 
 .notice { margin: 0 0 1rem; padding: 0.65rem 0.85rem; border-radius: var(--radius-sm); border: 1px solid #a7e0d7; background: var(--accent-soft); color: #094f48; font-size: 0.88rem; }
 .notice.error { border-color: #f0a8a1; background: var(--danger-soft); color: var(--danger); }

@@ -179,7 +179,7 @@ def get_transactions(
 
 
 def sync_now(provider: str = "file", file_path: str | None = None) -> dict[str, Any]:
-    """Pull fresh data from a provider into the local store (file, plaid, simplefin, or all)."""
+    """Pull fresh data from a provider into the local store (file, plaid, mx, simplefin, or all)."""
     require_scope("sync")
     store = _store()
     if provider == "all":

@@ -1,19 +1,19 @@
 # OpenBankSync project memory
 
-Status: 0.3.1 complete as of 2026-12-24 (redesigned UI + upstream error propagation).
+Status: 0.4.0 complete as of 2026-12-24 (MX provider + UI; 0.3.x UI redesign and upstream error propagation included). Not yet deployed: live Legion service remains 0.3.1.
 
 ## Done
 - Repo at /home/mg/projects/openbanksync, GitHub guberm/openbanksync.
 - SimpleFIN v1+v2 superset API: info, create, claim, accounts; grants with one-time setup tokens, scope, rotate, revoke.
-- Providers: file snapshot, Plaid (link tokens, exchange, item storage, balances, transactions/sync cursor + removals, reauth detection, update-link, remove, institutions search), SimpleFIN chaining (namespaced ids, errlist con.auth).
-- Admin UI (server-rendered): login (optional password), dashboard, grants, connections, Plaid connect/reconnect, SimpleFIN sources, transactions, feeds, rules, webhooks, API keys, sync history.
+- Providers: file snapshot, Plaid (link tokens, exchange, item storage, balances, transactions/sync cursor + removals, reauth detection, update-link, remove, institutions search), MX (hosted Connect Widget, single MX user, member status monitoring, account balances, paginated transactions; `development`/`production` base URLs), SimpleFIN chaining (namespaced ids, errlist con.auth).
+- Admin UI (server-rendered): login (optional password), dashboard, grants, connections, Plaid connect/reconnect, MX connect/reconnect, SimpleFIN sources, transactions, feeds, rules, webhooks, API keys, sync history.
 - Remote MCP: Streamable HTTP at POST /mcp, stateless, scoped API keys (read/sync/tokens/feeds/admin) via ASGI middleware; 13 tools.
 - Feeds: jsonl/csv/webhook exports, field map, incremental updated_at cursor, schedule_minutes, feed_runs history.
 - Enrichments: rule engine (priority, match conditions, actions), duplicate screen, transfer matching; runs after each sync.
 - Webhooks: HMAC signed, event filters, delivery history; events sync.completed/sync.failed/feed.completed.
 - Scheduler: run_tick + background thread in app (OPENBANKSYNC_SCHEDULER=1) + CLI scheduler/tick.
 - Packaging: Dockerfile (non-root, healthcheck), docker-compose, GHCR publish workflow + release job on v* tags, CI workflow (pytest 3.11/3.12/3.13 + ruff on push to main).
-- Tests: 171 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints. README has a 100% coverage badge linked to CI.
+- Tests: 183 tests with 100% statement and branch coverage (pytest-cov, --cov-fail-under=100 enforced in CI); covers API, providers (MockTransport), UI, CLI, remote MCP, feeds, rules, scheduler and entrypoints. README has a 100% coverage badge linked to CI.
 - Sure sync verified earlier against Sure's real Provider::Simplefin client on flex-backup.
 - Deployed on Legion: Docker Compose service at /home/mg/services/openbanksync (image ghcr.io/guberm/openbanksync:0.3.1), container `openbanksync`, tailnet URL http://100.93.213.108:8890, data volume `openbanksync-data`, admin password/secret in 0600 .env.
 - Admin UI redesign (0.3.x): dark sidebar with grouped nav, light content, stat cards, badges, responsive mobile menu, design tokens in src/openbanksync/ui_assets.py. New `/ui/accounts`, `/ui/add` (Add accounts hub: Plaid, SimpleFIN source, JSON snapshot import), `/ui/import`; nav now directly exposes Plaid and SimpleFIN sources. ux-gate PASS at 1280x900 and 390x844 for overview, accounts, add, grants, connections, plaid, sources, transactions, feeds, rules, webhooks, keys, sync, and login.
@@ -22,6 +22,8 @@ Status: 0.3.1 complete as of 2026-12-24 (redesigned UI + upstream error propagat
 - CIBC Smart Account linked in Sure on 2026-12-24 to a new Depository/checking account b8746df9-adf2-4b14-afa5-762dfb92bd46 (0.72 CAD, 3 entries, AccountProvider d7740434-506b-4212-8d52-fca00f8d1c24); Sure status now "10 accounts synced", existing CIBC account linked to CIBC MG untouched. Backup: sure-pre-smartlink-20261224.dump.gz.
 - Missing-account cleanup 2026-12-24: Tangerine connection in BankSync returns act.failed; OpenBankSync 0.3.1 now creates the Tangerine connection with status error and emits errlist/errors even without accounts, and Sure raw_payload now shows errlist act.failed. Tangerine SFA account_ids pre-mapped to sfin1_acct_135I8UwS4vy5OhMqqXA2hR and sfin1_acct_135I8UwOTZRhC9Hv5TqTUf so recovery is automatic. CIBC VISA CREDIT (7262) (only a 2024 opening balance) disabled in Sure. MBNA Amazon card remains active with recent Dec 14 activity but has no BankSync connection; needs BankSync reconnect or Plaid. Backup: sure-pre-stale-cleanup-20261224.dump.gz.
 - Plaid UI is present at /ui/plaid and under Add accounts, but Plaid credentials are not set on the deployment (no PLAID_* env), so the page shows Setup needed.
+- 0.4.0 adds MX provider + `/ui/mx` page + Add accounts card + CLI `mx widget-url`; env vars `MX_CLIENT_ID`, `MX_API_KEY`, `MX_ENV` (development/production), `MX_API_VERSION`, `MX_USER_ID`. MX API credentials remain unset on the deployment; page shows Setup needed until set.
+- Plaid production onboarding: Pay As You Go registration confirmed; MSA accepted and all 4 Compliance Center data-security attestations submitted on 2026-12-24; awaiting Plaid review (estimate 2-3 business days). MX production request submitted through mx.com/request-demo on 2026-12-24; MX development dashboard account exists. Plaid public coverage lacks MBNA Canada; MX is the planned second aggregator for MBNA.
 
 ## Decisions
 - Python/FastAPI + SQLite, MCP SDK 2.x (MCPServer; tools are plain functions re-registered per server; structured_content field).
@@ -33,7 +35,9 @@ Status: 0.3.1 complete as of 2026-12-24 (redesigned UI + upstream error propagat
 - Avoid em dash in docs; keep project files ASCII-safe mostly.
 
 ## Next / ideas
-- Real Plaid sandbox/production smoke test with live credentials (so far mock transport only).
+- Await Plaid production approval and MX production access; then set Plaid/MX credentials in /home/mg/services/openbanksync/.env and run live smoke tests.
+- Before direct-provider migration, design stable account-id remapping from existing `sfin1_` ids to Plaid/MX ids so Sure does not create duplicate accounts; test against a Sure DB copy.
+- Deploy/tag 0.4.0 after accepting the MX/UI changes.
 - Optional OAuth for remote MCP (currently API keys only).
 - PyPI package publishing if requested.
 - Test Docker image build in CI (currently Dockerfile/compose not built in CI; publish workflow builds on tags).

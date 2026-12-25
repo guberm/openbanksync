@@ -16,7 +16,7 @@ from .auth import check_password, make_session, verify_session
 from .config import Settings
 from .enrich import run_enrichments
 from .feeds import DESTINATIONS, run_feed
-from .providers import PlaidError, PlaidProvider, ProviderError
+from .providers import MxError, MxProvider, PlaidError, PlaidProvider, ProviderError
 from .store import ALL_SCOPES, Store, make_setup_token
 from .sync import sync_and_record
 from .ui_assets import BASE_CSS, BASE_JS
@@ -33,6 +33,7 @@ ICONS = {
     "transactions": '<path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 15l2 3-2 3"/>',
     "connections": '<path d="M9.5 14.5l5-5"/><path d="M7.2 10.8l-1.4 1.4a3.5 3.5 0 0 0 5 5l1.4-1.4"/><path d="M16.8 13.2l1.4-1.4a3.5 3.5 0 0 0-5-5l-1.4 1.4"/>',
     "plaid": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    "mx": '<path d="M4 19V9l4-3 4 3 4-3 4 3v10"/><path d="M8 19v-6M12 19v-6M16 19v-6"/>',
     "sources": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
     "grants": '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 3h4v4"/>',
     "feeds": '<path d="M4 11v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8"/><path d="M8 11V7a4 4 0 0 1 8 0v4M3 11h18"/>',
@@ -53,6 +54,7 @@ NAV_GROUPS = [
             ("/ui/transactions", "Transactions", "transactions"),
             ("/ui/connections", "Connections", "connections"),
             ("/ui/plaid", "Plaid", "plaid"),
+            ("/ui/mx", "MX", "mx"),
             ("/ui/sources", "SimpleFIN sources", "sources"),
         ],
     ),
@@ -81,6 +83,7 @@ PAGE_SUBTITLES = {
     "Transactions": "Search and filter the transactions stored in your local database.",
     "Connections": "Institution connections, their status, and available sync actions.",
     "Plaid": "Connect US and Canadian institutions through Plaid Link.",
+    "MX": "Connect US and Canadian institutions through MX Connect.",
     "SimpleFIN sources": "Chain another SimpleFIN server, such as BankSync or SimpleFIN Bridge.",
     "Grants": "Create and manage SimpleFIN access for Sure and other client apps.",
     "Feeds": "Export transactions to files or signed webhooks.",
@@ -384,6 +387,8 @@ def add_accounts_page(request: Request) -> Response:
     store = _store(request)
     configured = bool(settings.plaid_client_id and settings.plaid_secret)
     plaid_status = _badge("Configured" if configured else "Setup needed", "good" if configured else "warn")
+    mx_configured = bool(settings.mx_client_id and settings.mx_api_key)
+    mx_status = _badge("Configured" if mx_configured else "Setup needed", "good" if mx_configured else "warn")
     sources = store.list_simplefin_sources()
     source_status = _badge(f"{len(sources)} source{'s' if len(sources) != 1 else ''}", "good" if sources else "neutral")
     body = f"""
@@ -395,6 +400,13 @@ def add_accounts_page(request: Request) -> Response:
     <p>Connect chequing, savings, and credit card accounts from US and Canadian institutions through Plaid Link.</p>
     <p>{plaid_status}</p>
     <a class="btn primary" href="/ui/plaid">Open Plaid</a>
+  </section>
+  <section class="card option-card">
+    <div class="option-icon">{_icon("mx")}</div>
+    <h2>MX</h2>
+    <p>Connect institutions that Plaid does not cover, such as MBNA Canada, through the hosted MX Connect widget.</p>
+    <p>{mx_status}</p>
+    <a class="btn secondary" href="/ui/mx">Open MX</a>
   </section>
   <section class="card option-card">
     <div class="option-icon">{_icon("sources")}</div>
@@ -543,6 +555,8 @@ def connections_page(request: Request) -> Response:
         if conn["status"] != "good":
             if conn["provider"] == "plaid":
                 hint = '<a href="/ui/plaid">Reconnect with Plaid</a>'
+            elif conn["provider"] == "mx":
+                hint = '<a href="/ui/mx">Reconnect with MX</a>'
             elif conn["provider"] == "simplefin":
                 hint = '<a href="/ui/sources">Update SimpleFIN source</a>'
             else:
@@ -553,9 +567,12 @@ def connections_page(request: Request) -> Response:
         )
     table = "".join(rows) or '<tr><td colspan="5"><div class="empty">No connections yet. <a href="/ui/add">Add an account source</a>.</div></td></tr>'
     plaid_ready = bool(settings.plaid_client_id and settings.plaid_secret)
+    mx_ready = bool(settings.mx_client_id and settings.mx_api_key)
     sync_buttons = ""
     if store.list_plaid_items():
         sync_buttons += '<form class="inline" method="post" action="/ui/sync/plaid"><button type="submit" class="secondary">Sync Plaid now</button></form>'
+    if store.get_setting("mx_user_guid"):
+        sync_buttons += '<form class="inline" method="post" action="/ui/sync/mx"><button type="submit" class="secondary">Sync MX now</button></form>'
     if store.list_simplefin_sources():
         sync_buttons += '<form class="inline" method="post" action="/ui/sync/simplefin"><button type="submit" class="secondary">Sync SimpleFIN now</button></form>'
     sources = store.list_simplefin_sources()
@@ -573,6 +590,7 @@ def connections_page(request: Request) -> Response:
   <div class="option-icon">{_icon("connections")}</div>
   <h2>Account sources</h2>
   <p>Plaid: <a href="/ui/plaid">Plaid connection</a> ({'configured' if plaid_ready else 'not configured'})</p>
+  <p>MX: <a href="/ui/mx">MX connection</a> ({'configured' if mx_ready else 'not configured'})</p>
   <p>SimpleFIN chaining: <a href="/ui/sources">SimpleFIN sources</a></p>
 </div>
 <h2>Connections</h2>
@@ -587,8 +605,8 @@ def connections_page(request: Request) -> Response:
 def sync_provider_ui(provider: str, request: Request) -> Response:
     if not _session_ok(request):
         return _login_redirect(request)
-    if provider not in ("plaid", "simplefin"):
-        return _redirect("/ui/connections?error=" + quote("Only plaid and simplefin can be synced from the UI"))
+    if provider not in ("plaid", "mx", "simplefin"):
+        return _redirect("/ui/connections?error=" + quote("Only plaid, mx and simplefin can be synced from the UI"))
     try:
         result = sync_and_record(_store(request), provider)
     except Exception as exc:  # noqa: BLE001 - shown to the operator
@@ -722,6 +740,76 @@ def plaid_remove(item_id: str, request: Request) -> Response:
         return _login_redirect(request)
     ok = _plaid_provider(request).remove_item(_store(request), item_id)
     return _redirect("/ui/plaid?notice=" + quote("Plaid item removed" if ok else "Plaid item not found"))
+
+
+# ------------------------------------------------------------------------- mx
+def _mx_provider(request: Request) -> MxProvider:
+    settings = _settings(request)
+    return MxProvider(
+        client_id=settings.mx_client_id,
+        api_key=settings.mx_api_key,
+        env=settings.mx_env,
+        api_version=settings.mx_api_version,
+        user_id=settings.mx_user_id,
+    )
+
+
+@router.get("/mx", response_class=HTMLResponse)
+def mx_page(request: Request) -> Response:
+    if not _session_ok(request):
+        return _login_redirect(request)
+    store = _store(request)
+    settings = _settings(request)
+    connections = [conn for conn in store.list_connections() if conn["provider"] == "mx"]
+    rows = "".join(
+        f"<tr><td><strong>{escape(conn['name'])}</strong></td><td>{_status_badge(conn['status'])}</td>"
+        f"<td>{escape(_ts(conn.get('last_sync_at')))}</td></tr>"
+        for conn in connections
+    ) or '<tr><td colspan="3"><div class="empty">No MX connections yet</div></td></tr>'
+    table = (
+        "<h2>MX connections</h2><table><thead><tr><th>Institution</th><th>Status</th><th>Last sync</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>"
+    )
+    configured = bool(settings.mx_client_id and settings.mx_api_key)
+    actions = '<a class="btn secondary" href="/ui/add">Back to Add accounts</a>'
+    if not configured:
+        body = f"""
+<div class="card">
+  <div class="toolbar">{_badge("Setup needed", "warn")}</div>
+  <h2>Connect MX</h2>
+  <p>MX is not configured. Set <code>MX_CLIENT_ID</code>, <code>MX_API_KEY</code> and
+  <code>MX_ENV</code> (development or production) in the server environment and restart.
+  Add the server's outbound IP to the MX Client Dashboard allowlist first.</p>
+</div>
+{table}
+"""
+        return _page(request, "MX", body, actions=actions)
+    body = f"""
+<div class="toolbar">
+  <span class="muted">MX environment: <code>{escape(settings.mx_env)}</code></span>
+  <form method="post" action="/ui/sync/mx"><button type="submit" class="secondary">Sync MX now</button></form>
+</div>
+<div class="card">
+  <div class="toolbar">{_badge("Configured", "good")}</div>
+  <h2>Connect a bank with MX</h2>
+  <p>Open MX Connect in a new tab, link the institution, then return here and run Sync MX now.
+  MX handles bank credentials; OpenBankSync stores only the MX user and aggregated data.</p>
+  <a class="btn primary" href="/ui/mx/connect" target="_blank" rel="noopener">Connect a bank with MX</a>
+</div>
+{table}
+"""
+    return _page(request, "MX", body, actions=actions)
+
+
+@router.get("/mx/connect")
+def mx_connect(request: Request) -> Response:
+    if not _session_ok(request):
+        return _login_redirect(request)
+    try:
+        url = _mx_provider(request).widget_url(_store(request))
+    except (MxError, ProviderError) as exc:
+        return _redirect("/ui/mx?error=" + quote(str(exc)))
+    return RedirectResponse(url, status_code=303)
 
 
 # ------------------------------------------------------------------ sources
